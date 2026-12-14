@@ -1,0 +1,224 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'expense.dart';
+
+class ExpenseForm extends StatefulWidget {
+  const ExpenseForm({super.key, this.expense, required this.onSave});
+
+  final Expense? expense;
+  final Future<void> Function(Expense) onSave;
+
+  @override
+  State<ExpenseForm> createState() => _ExpenseFormState();
+}
+
+class _ExpenseFormState extends State<ExpenseForm> {
+  final _form = GlobalKey<FormState>();
+  late final TextEditingController _amount;
+  late final TextEditingController _title;
+  late final TextEditingController _note;
+  late DateTime _date;
+  late bool _shared;
+  ExpenseCategory? _category;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final expense = widget.expense;
+    _amount = TextEditingController(
+      text: expense == null ? '' : asThousands(expense.amountVnd),
+    );
+    _title = TextEditingController(text: expense?.title ?? '');
+    _note = TextEditingController(text: expense?.note ?? '');
+    _date = expense?.date ?? DateUtils.dateOnly(DateTime.now());
+    _shared = expense?.shared ?? false;
+    _category = expense?.category;
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _title.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100, 12, 31),
+    );
+    if (mounted && date != null) setState(() => _date = date);
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+    try {
+      final expense = Expense(
+        id: widget.expense?.id,
+        date: _date,
+        title: _title.text.trim(),
+        amountVnd: parseThousands(_amount.text)!,
+        category: _category!,
+        shared: _shared,
+        note: _note.text.trim(),
+        isSample: widget.expense?.isSample ?? false,
+      );
+      await widget.onSave(expense);
+      if (mounted) Navigator.of(context).pop(expense.date);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chưa lưu được khoản chi. Bạn thử lại nhé.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.expense != null;
+    return PopScope(
+      canPop: !_saving,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(editing ? 'Sửa khoản chi' : 'Thêm khoản chi'),
+        ),
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 580),
+              child: Form(
+                key: _form,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+                  children: [
+                    TextFormField(
+                      controller: _amount,
+                      readOnly: _saving,
+                      key: const ValueKey('amount'),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction: TextInputAction.next,
+                      style: const TextStyle(
+                        fontSize: 27,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Số tiền (nghìn đồng)',
+                        hintText: '0',
+                        suffixText: 'k',
+                        helperText:
+                            'Nhập 25 là 25.000 ₫. Nhập 25,5 là 25.500 ₫.',
+                        helperMaxLines: 2,
+                        errorMaxLines: 2,
+                      ),
+                      validator: (input) => parseThousands(input ?? '') == null
+                          ? 'Nhập số tiền hợp lệ và lớn hơn 0.'
+                          : null,
+                    ),
+                    const SizedBox(height: 20),
+                    TextFormField(
+                      controller: _title,
+                      readOnly: _saving,
+                      key: const ValueKey('title'),
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      maxLength: 120,
+                      decoration: const InputDecoration(
+                        labelText: 'Nội dung',
+                        hintText: 'Ví dụ: Ăn trưa',
+                        counterText: '',
+                      ),
+                      validator: (input) => (input ?? '').trim().isEmpty
+                          ? 'Nhập nội dung khoản chi.'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<ExpenseCategory>(
+                      key: const ValueKey('category'),
+                      initialValue: _category,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Nhóm'),
+                      items: [
+                        for (final category in ExpenseCategory.values)
+                          DropdownMenuItem(
+                            value: category,
+                            child: Text(category.label),
+                          ),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (value) => setState(() => _category = value),
+                      validator: (value) =>
+                          value == null ? 'Chọn nhóm chi tiêu.' : null,
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.all(16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: _saving ? null : _pickDate,
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(
+                        '${weekdayLabel(_date)}, ${dateLabel(_date)}',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      title: const Text(
+                        'Chi chung',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: const Text('Khoản chi chung của hai người'),
+                      value: _shared,
+                      onChanged: _saving
+                          ? null
+                          : (value) => setState(() => _shared = value),
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _note,
+                      readOnly: _saving,
+                      textCapitalization: TextCapitalization.sentences,
+                      minLines: 2,
+                      maxLines: 4,
+                      maxLength: 500,
+                      decoration: const InputDecoration(
+                        labelText: 'Ghi chú (không bắt buộc)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(54),
+                      ),
+                      onPressed: _saving ? null : _save,
+                      icon: const Icon(Icons.check_rounded),
+                      label: Text(_saving ? 'Đang lưu…' : 'Lưu khoản chi'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

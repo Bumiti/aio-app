@@ -1,0 +1,9 @@
+[
+  {"date":"2026-11-12","title":"Bữa sáng","amount_vnd":42000,"category":"food","is_shared":0,"note":"","is_sample":1},
+  {"date":"2026-11-15","title":"Đồ dùng nhỏ","amount_vnd":68000,"category":"other","is_shared":0,"note":"","is_sample":1},
+  {"date":"2026-12-02","title":"Bữa tối","amount_vnd":70000,"category":"food","is_shared":0,"note":"","is_sample":1},
+  {"date":"2026-12-04","title":"Trà chanh","amount_vnd":35000,"category":"coffee","is_shared":0,"note":"","is_sample":1},
+  {"date":"2026-12-04","title":"Đồ dùng trong nhà","amount_vnd":110000,"category":"home","is_shared":1,"note":"","is_sample":1},
+  {"date":"2026-12-09","title":"Vé gửi xe","amount_vnd":50000,"category":"transport","is_shared":1,"note":"","is_sample":1},
+  {"date":"2026-12-11","title":"Vé xem phim","amount_vnd":125000,"category":"leisure","is_shared":0,"note":"","is_sample":1}
+]
