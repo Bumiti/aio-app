@@ -1,16 +1,35 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_preferences.dart';
 import 'expense.dart';
+import 'expense_calendar.dart';
 import 'expense_form.dart';
+import 'expense_settings.dart';
 import 'expense_store.dart';
 
 enum _View { all, shared, personal }
 
+enum _Page {
+  expenses('Chi tiêu', Icons.receipt_long_outlined),
+  calendar('Lịch', Icons.calendar_month_outlined),
+  settings('Cài đặt', Icons.settings_outlined);
+
+  const _Page(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
 class ExpenseHome extends StatefulWidget {
-  const ExpenseHome({super.key, required this.store, this.preview = false});
+  const ExpenseHome({
+    super.key,
+    required this.store,
+    this.preview = false,
+    this.preferences,
+  });
 
   final ExpenseStore store;
   final bool preview;
+  final AppPreferences? preferences;
 
   @override
   State<ExpenseHome> createState() => _ExpenseHomeState();
@@ -19,33 +38,50 @@ class ExpenseHome extends StatefulWidget {
 class _ExpenseHomeState extends State<ExpenseHome> {
   List<Expense> _expenses = [];
   late DateTime _month;
+  late DateTime _day;
+  late _Page _page;
   _View _view = _View.all;
+  ExpenseBook? _book;
   bool _loading = true;
   bool _failed = false;
   bool _mutating = false;
+  bool _refreshing = false;
 
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _month = DateTime(now.year, now.month);
+    _day = DateUtils.dateOnly(DateTime.now());
+    _month = DateTime(_day.year, _day.month);
+    _page = widget.preferences?.openCalendar == true
+        ? _Page.calendar
+        : _Page.expenses;
     _reload();
   }
 
   Future<void> _reload({DateTime? selectedDate}) async {
+    if (_refreshing) return;
+    _refreshing = true;
     try {
       final expenses = await widget.store.load();
-      expenses.sort((a, b) {
-        final byDate = b.date.compareTo(a.date);
-        return byDate == 0 ? b.id!.compareTo(a.id!) : byDate;
-      });
+      // Keep server order for same-day entries. Local entries use newest ID first.
+      final byDate = <DateTime, List<Expense>>{};
+      for (final item in expenses) {
+        (byDate[item.date] ??= []).add(item);
+      }
+      final days = byDate.keys.toList()..sort((a, b) => b.compareTo(a));
+      for (final items in byDate.values) {
+        if (items.first.id != null) {
+          items.sort((a, b) => b.id!.compareTo(a.id!));
+        }
+      }
+      final sorted = <Expense>[for (final day in days) ...byDate[day]!];
       if (!mounted) return;
       setState(() {
-        _expenses = expenses;
+        _expenses = sorted;
         _loading = false;
         _failed = false;
         if (selectedDate != null) {
-          _month = DateTime(selectedDate.year, selectedDate.month);
+          _setDay(selectedDate);
           _view = _View.all;
         }
       });
@@ -55,41 +91,56 @@ class _ExpenseHomeState extends State<ExpenseHome> {
         _loading = false;
         _failed = true;
       });
+    } finally {
+      _refreshing = false;
     }
+  }
+
+  void _setDay(DateTime date) {
+    _day = DateUtils.dateOnly(date);
+    _month = DateTime(_day.year, _day.month);
   }
 
   void _stepMonth(int offset) {
     final next = DateTime(_month.year, _month.month + offset);
     if (next.year < 2000 || next.year > 2100) return;
-    setState(() => _month = next);
+    setState(() => _setDay(next));
   }
 
   Future<void> _pickMonth() async {
     final date = await showDatePicker(
       context: context,
-      initialDate: _month,
+      initialDate: _page == _Page.calendar ? _day : _month,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100, 12, 31),
-      helpText: 'Chọn ngày trong tháng muốn xem',
+      helpText: _page == _Page.calendar
+          ? 'Chọn ngày muốn xem'
+          : 'Chọn ngày trong tháng muốn xem',
     );
-    if (mounted && date != null) {
-      setState(() => _month = DateTime(date.year, date.month));
-    }
+    if (mounted && date != null) setState(() => _setDay(date));
   }
 
   Future<void> _openForm([Expense? expense]) async {
-    if (_mutating) return;
+    if (_mutating || _refreshing) return;
     setState(() => _mutating = true);
     try {
       final date = await Navigator.of(context).push<DateTime>(
         MaterialPageRoute(
-          builder: (_) =>
-              ExpenseForm(expense: expense, onSave: widget.store.save),
+          builder: (_) => ExpenseForm(
+            expense: expense,
+            initialDate: _page == _Page.calendar ? _day : null,
+            initialBook: _book ?? ExpenseBook.bumiti,
+            onSave: widget.store.save,
+          ),
         ),
       );
       if (date == null || !mounted) return;
       await _reload(selectedDate: date);
-      if (mounted && !_failed) _message('Đã lưu khoản chi');
+      if (mounted) {
+        _message(
+          _failed ? 'Đã lưu. Kéo để tải lại danh sách.' : 'Đã lưu khoản chi',
+        );
+      }
     } finally {
       if (mounted) setState(() => _mutating = false);
     }
@@ -102,7 +153,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   }
 
   Future<void> _confirmRemove({Expense? expense}) async {
-    if (_mutating) return;
+    if (_mutating || _refreshing) return;
     final allSamples = expense == null;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -131,10 +182,10 @@ class _ExpenseHomeState extends State<ExpenseHome> {
       if (allSamples) {
         await widget.store.removeSamples();
       } else {
-        await widget.store.remove(expense.id!);
+        await widget.store.remove(expense);
       }
       await _reload();
-      if (mounted && !_failed) {
+      if (mounted) {
         _message(allSamples ? 'Đã xóa dữ liệu mẫu' : 'Đã xóa khoản chi');
       }
     } catch (_) {
@@ -144,14 +195,90 @@ class _ExpenseHomeState extends State<ExpenseHome> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final monthExpenses = _expenses
+  void _selectPage(_Page page) {
+    if (_page != page) setState(() => _page = page);
+  }
+
+  Widget _drawer() => Drawer(
+    child: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          ListTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: const Text(
+              'Bumiti',
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              widget.preferences?.connection == null
+                  ? 'Sổ trên thiết bị'
+                  : 'Sổ gia đình',
+            ),
+          ),
+          const Divider(),
+          for (final page in _Page.values)
+            ListTile(
+              selected: page == _page,
+              leading: Icon(page.icon),
+              title: Text(page.label),
+              onTap: () {
+                Navigator.pop(context);
+                _selectPage(page);
+              },
+            ),
+          const Divider(),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: Text(
+              'Sổ chi tiêu',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final book in [null, ...ExpenseBook.values])
+            ListTile(
+              selected: book == _book,
+              leading: Icon(
+                book == ExpenseBook.baby
+                    ? Icons.child_care
+                    : Icons.book_outlined,
+              ),
+              title: Text(book?.label ?? 'Tất cả sổ'),
+              onTap: () {
+                Navigator.pop(context);
+                setState(() {
+                  _book = book;
+                  if (_page == _Page.settings) _page = _Page.expenses;
+                });
+              },
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _content(bool canWrite) {
+    final monthly = _expenses
         .where(
-          (e) => e.date.year == _month.year && e.date.month == _month.month,
+          (expense) =>
+              expense.date.year == _month.year &&
+              expense.date.month == _month.month &&
+              (_book == null || expense.book == _book),
         )
         .toList();
-    final visible = monthExpenses
+    final calendar = _page == _Page.calendar;
+    final dayTotals = <DateTime, int>{};
+    for (final expense in monthly) {
+      dayTotals.update(
+        expense.date,
+        (amount) => amount + expense.amountVnd,
+        ifAbsent: () => expense.amountVnd,
+      );
+    }
+    final current = calendar
+        ? monthly.where((e) => DateUtils.isSameDay(e.date, _day)).toList()
+        : monthly;
+    final visible = current
         .where(
           (e) => switch (_view) {
             _View.all => true,
@@ -164,155 +291,191 @@ class _ExpenseHomeState extends State<ExpenseHome> {
     for (final expense in visible) {
       (byDate[expense.date] ??= []).add(expense);
     }
-    final hasSamples = _expenses.any((e) => e.isSample);
-    final canWrite = !_loading && !_failed && !_mutating;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              width: 35,
-              height: 35,
-              decoration: BoxDecoration(
-                color: const Color(0xffdceddf),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: const Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 20,
-                color: Color(0xff146a52),
-              ),
+    return RefreshIndicator(
+      onRefresh: () => _reload(),
+      child: ListView(
+        key: ValueKey(_page),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        children: [
+          if (widget.preview)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Bản xem thử • Thay đổi chỉ giữ trong phiên này'),
             ),
-            const SizedBox(width: 10),
-            const Text('Bumiti', style: TextStyle(fontWeight: FontWeight.w800)),
-          ],
-        ),
-        actions: [
-          if (hasSamples)
-            PopupMenuButton<String>(
-              tooltip: 'Tùy chọn',
-              enabled: canWrite,
-              onSelected: (_) => _confirmRemove(),
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'removeSamples',
-                  child: Text('Xóa dữ liệu mẫu'),
+          if (calendar)
+            ExpenseCalendar(
+              month: _month,
+              selected: _day,
+              totals: dayTotals,
+              onSelect: (date) => setState(() => _setDay(date)),
+              onMonth: _stepMonth,
+              onToday: () => setState(() => _setDay(DateTime.now())),
+              onChooseMonth: _pickMonth,
+            )
+          else
+            _MonthSummary(
+              month: _month,
+              expenses: monthly,
+              showShared: widget.preferences?.showSharedTotal ?? true,
+              onPrevious: _month.year == 2000 && _month.month == 1
+                  ? null
+                  : () => _stepMonth(-1),
+              onNext: _month.year == 2100 && _month.month == 12
+                  ? null
+                  : () => _stepMonth(1),
+              onChoose: _pickMonth,
+            ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final book in [null, ...ExpenseBook.values])
+                ChoiceChip(
+                  label: Text(book?.label ?? 'Tất cả sổ'),
+                  selected: _book == book,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _book = book),
                 ),
-              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            calendar
+                ? '${weekdayLabel(_day)} · ${dateLabel(_day)}'
+                : 'Khoản chi',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          if (calendar)
+            Text('${current.length} khoản · ${vnd(dayTotals[_day] ?? 0)}'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              _filter('Tất cả', _View.all),
+              _filter('Chi chung', _View.shared),
+              _filter('Chi riêng', _View.personal),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (visible.isEmpty)
+            _EmptyState(
+              monthHasEntries: current.isNotEmpty,
+              calendar: calendar,
             ),
-          const SizedBox(width: 8),
+          for (final day in byDate.entries) ...[
+            if (!calendar)
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 8),
+                child: Text(
+                  '${weekdayLabel(day.key)} · ${dateLabel(day.key)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xff4c635a),
+                  ),
+                ),
+              ),
+            for (final expense in day.value)
+              _ExpenseTile(
+                expense: expense,
+                onEdit: canWrite ? () => _openForm(expense) : null,
+                onRemove: canWrite
+                    ? () => _confirmRemove(expense: expense)
+                    : null,
+              ),
+          ],
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _failed
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Chưa đọc được dữ liệu chi tiêu.'),
-                  TextButton(
-                    onPressed: () => _reload(),
-                    child: const Text('Thử lại'),
-                  ),
-                ],
-              ),
-            )
-          : Center(
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canWrite = !_loading && !_failed && !_mutating;
+    final isSettings = _page == _Page.settings;
+    final Widget page;
+    if (isSettings) {
+      page = ExpenseSettings(
+        preferences: widget.preferences,
+        onRemoveSamples: canWrite && _expenses.any((item) => item.isSample)
+            ? () => _confirmRemove()
+            : null,
+      );
+    } else if (_loading) {
+      page = const Center(child: CircularProgressIndicator());
+    } else if (_failed) {
+      page = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Chưa đọc được dữ liệu chi tiêu.'),
+            TextButton(
+              onPressed: () => _reload(),
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      page = _content(canWrite);
+    }
+    return Scaffold(
+      drawer: _drawer(),
+      appBar: AppBar(
+        title: Text(
+          _page == _Page.expenses ? 'Bumiti' : _page.label,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        actions: [
+          if (!isSettings && widget.preferences?.connection != null)
+            IconButton(
+              tooltip: 'Tải lại sổ gia đình',
+              onPressed: canWrite ? () => _reload() : null,
+              icon: const Icon(Icons.refresh),
+            ),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: page,
+        ),
+      ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!isSettings && canWrite)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                  children: [
-                    if (widget.preview)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          'Bản xem thử • Thay đổi chỉ giữ trong phiên này',
-                        ),
-                      ),
-                    _MonthSummary(
-                      month: _month,
-                      expenses: monthExpenses,
-                      onPrevious: _month.year == 2000 && _month.month == 1
-                          ? null
-                          : () => _stepMonth(-1),
-                      onNext: _month.year == 2100 && _month.month == 12
-                          ? null
-                          : () => _stepMonth(1),
-                      onChoose: _pickMonth,
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
                     ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Khoản chi',
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                    onPressed: _openForm,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text(
+                      'Thêm khoản chi',
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        _filter('Tất cả', _View.all),
-                        _filter('Chi chung', _View.shared),
-                        _filter('Chi riêng', _View.personal),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (visible.isEmpty)
-                      _EmptyState(monthHasEntries: monthExpenses.isNotEmpty),
-                    for (final day in byDate.entries) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12, bottom: 8),
-                        child: Text(
-                          '${weekdayLabel(day.key)} · ${dateLabel(day.key)}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xff4c635a),
-                          ),
-                        ),
-                      ),
-                      for (final expense in day.value)
-                        _ExpenseTile(
-                          expense: expense,
-                          onEdit: canWrite ? () => _openForm(expense) : null,
-                          onRemove: canWrite
-                              ? () => _confirmRemove(expense: expense)
-                              : null,
-                        ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
-      bottomNavigationBar: canWrite
-          ? SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(54),
-                        ),
-                        onPressed: _openForm,
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text(
-                          'Thêm khoản chi',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : null,
+          NavigationBar(
+            selectedIndex: _page.index,
+            onDestinationSelected: (index) => _selectPage(_Page.values[index]),
+            destinations: [
+              for (final page in _Page.values)
+                NavigationDestination(icon: Icon(page.icon), label: page.label),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -328,6 +491,7 @@ class _MonthSummary extends StatelessWidget {
   const _MonthSummary({
     required this.month,
     required this.expenses,
+    required this.showShared,
     required this.onPrevious,
     required this.onNext,
     required this.onChoose,
@@ -335,6 +499,7 @@ class _MonthSummary extends StatelessWidget {
 
   final DateTime month;
   final List<Expense> expenses;
+  final bool showShared;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final VoidCallback onChoose;
@@ -412,10 +577,11 @@ class _MonthSummary extends StatelessWidget {
                   '${expenses.length} khoản chi',
                   style: const TextStyle(color: Color(0xffc1dfd0)),
                 ),
-                Text(
-                  'Chi chung ${vnd(shared)}',
-                  style: const TextStyle(color: Color(0xffc1dfd0)),
-                ),
+                if (showShared)
+                  Text(
+                    'Chi chung ${vnd(shared)}',
+                    style: const TextStyle(color: Color(0xffc1dfd0)),
+                  ),
               ],
             ),
           ],
@@ -474,7 +640,7 @@ class _ExpenseTile extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       Text(
-                        category.label,
+                        '${category.label} · ${expense.book.label}',
                         style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xff53665f),
@@ -537,9 +703,10 @@ class _ExpenseTile extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.monthHasEntries});
+  const _EmptyState({required this.monthHasEntries, required this.calendar});
 
   final bool monthHasEntries;
+  final bool calendar;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -555,6 +722,8 @@ class _EmptyState extends StatelessWidget {
         Text(
           monthHasEntries
               ? 'Không có khoản chi phù hợp'
+              : calendar
+              ? 'Ngày này chưa có khoản chi'
               : 'Tháng này chưa có khoản chi',
         ),
       ],

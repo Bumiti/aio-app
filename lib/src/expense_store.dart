@@ -9,7 +9,7 @@ import 'expense.dart';
 abstract interface class ExpenseStore {
   Future<List<Expense>> load();
   Future<void> save(Expense expense);
-  Future<void> remove(int id);
+  Future<void> remove(Expense expense);
   Future<void> removeSamples();
 }
 
@@ -39,7 +39,14 @@ class SqliteExpenseStore implements ExpenseStore {
     final samples = seedSamples ? await loadSamples() : <Expense>[];
     return openDatabase(
       filename,
-      version: 1,
+      version: 2,
+      onUpgrade: (db, oldVersion, _) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            "ALTER TABLE expenses ADD COLUMN book TEXT NOT NULL DEFAULT 'bumiti'",
+          );
+        }
+      },
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE expenses (
@@ -48,6 +55,7 @@ class SqliteExpenseStore implements ExpenseStore {
             title TEXT NOT NULL,
             amount_vnd INTEGER NOT NULL CHECK (amount_vnd > 0),
             category TEXT NOT NULL,
+            book TEXT NOT NULL DEFAULT 'bumiti',
             is_shared INTEGER NOT NULL CHECK (is_shared IN (0, 1)),
             note TEXT NOT NULL,
             is_sample INTEGER NOT NULL CHECK (is_sample IN (0, 1))
@@ -85,11 +93,11 @@ class SqliteExpenseStore implements ExpenseStore {
   }
 
   @override
-  Future<void> remove(int id) async {
+  Future<void> remove(Expense expense) async {
     await (await _database()).delete(
       'expenses',
       where: 'id = ?',
-      whereArgs: [id],
+      whereArgs: [expense.id!],
     );
   }
 
@@ -129,7 +137,7 @@ class PreviewExpenseStore implements ExpenseStore {
   }
 
   @override
-  Future<void> remove(int id) async => _rows.remove(id);
+  Future<void> remove(Expense expense) async => _rows.remove(expense.id!);
 
   @override
   Future<void> removeSamples() async =>

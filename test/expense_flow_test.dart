@@ -44,6 +44,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ăn uống bên ngoài').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(Switch));
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Lưu khoản chi'));
@@ -79,5 +80,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(await store.load(), isEmpty);
     expect(find.text('Tháng này chưa có khoản chi'), findsOneWidget);
+  });
+
+  testWidgets('calendar keeps the selected day and book separate', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 940);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = PreviewExpenseStore(seedSamples: false);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, 4);
+    await store.save(
+      Expense(
+        date: day,
+        title: 'Sữa',
+        amountVnd: 40000,
+        category: ExpenseCategory.shopping,
+        book: ExpenseBook.baby,
+      ),
+    );
+    await store.save(
+      Expense(
+        date: day,
+        title: 'Cà phê',
+        amountVnd: 25000,
+        category: ExpenseCategory.coffee,
+      ),
+    );
+    final other = DateTime(now.year, now.month, 9);
+    await store.save(
+      Expense(
+        date: other,
+        title: 'Gửi xe',
+        amountVnd: 5000,
+        category: ExpenseCategory.transport,
+        book: ExpenseBook.baby,
+      ),
+    );
+    await tester.pumpWidget(BumitiApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lịch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('calendar-${dateKey(day)}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Em bé'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 khoản · 40.000 ₫'), findsOneWidget);
+    expect(find.text('Sữa'), findsOneWidget);
+    expect(find.text('Cà phê'), findsNothing);
+    expect(find.text('Gửi xe'), findsNothing);
   });
 }

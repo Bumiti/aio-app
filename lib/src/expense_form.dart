@@ -1,11 +1,20 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import 'expense.dart';
 
 class ExpenseForm extends StatefulWidget {
-  const ExpenseForm({super.key, this.expense, required this.onSave});
+  const ExpenseForm({
+    super.key,
+    this.expense,
+    this.initialDate,
+    this.initialBook = ExpenseBook.bumiti,
+    required this.onSave,
+  });
 
   final Expense? expense;
+  final DateTime? initialDate;
+  final ExpenseBook initialBook;
   final Future<void> Function(Expense) onSave;
 
   @override
@@ -19,6 +28,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
   late final TextEditingController _note;
   late DateTime _date;
   late bool _shared;
+  late ExpenseBook _book;
+  final _requestId = const Uuid().v4();
   ExpenseCategory? _category;
   bool _saving = false;
 
@@ -31,8 +42,12 @@ class _ExpenseFormState extends State<ExpenseForm> {
     );
     _title = TextEditingController(text: expense?.title ?? '');
     _note = TextEditingController(text: expense?.note ?? '');
-    _date = expense?.date ?? DateUtils.dateOnly(DateTime.now());
+    _date =
+        expense?.date ??
+        widget.initialDate ??
+        DateUtils.dateOnly(DateTime.now());
     _shared = expense?.shared ?? false;
+    _book = expense?.book ?? widget.initialBook;
     _category = expense?.category;
   }
 
@@ -61,22 +76,29 @@ class _ExpenseFormState extends State<ExpenseForm> {
     try {
       final expense = Expense(
         id: widget.expense?.id,
+        remoteId: widget.expense?.remoteId,
+        requestId: _requestId,
         date: _date,
         title: _title.text.trim(),
         amountVnd: parseThousands(_amount.text)!,
         category: _category!,
+        book: _book,
         shared: _shared,
         note: _note.text.trim(),
         isSample: widget.expense?.isSample ?? false,
       );
       await widget.onSave(expense);
       if (mounted) Navigator.of(context).pop(expense.date);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Chưa lưu được khoản chi. Bạn thử lại nhé.'),
+        SnackBar(
+          content: Text(
+            error is FormatException
+                ? error.message
+                : 'Chưa lưu được khoản chi. Bạn thử lại nhé.',
+          ),
         ),
       );
     }
@@ -177,6 +199,23 @@ class _ExpenseFormState extends State<ExpenseForm> {
                       label: Text(
                         '${weekdayLabel(_date)}, ${dateLabel(_date)}',
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<ExpenseBook>(
+                      initialValue: _book,
+                      decoration: const InputDecoration(
+                        labelText: 'Sổ chi tiêu',
+                      ),
+                      items: [
+                        for (final book in ExpenseBook.values)
+                          DropdownMenuItem(
+                            value: book,
+                            child: Text(book.label),
+                          ),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (book) => setState(() => _book = book!),
                     ),
                     const SizedBox(height: 8),
                     SwitchListTile(

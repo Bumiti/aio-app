@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/app_preferences.dart';
+import 'src/cloud_expense_store.dart';
 import 'src/expense_home.dart';
 import 'src/expense_store.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const seedSamples = bool.fromEnvironment(
     'SEED_SAMPLE_DATA',
@@ -14,12 +16,19 @@ void main() {
       kIsWeb ||
       (defaultTargetPlatform != TargetPlatform.iOS &&
           defaultTargetPlatform != TargetPlatform.android);
+  final preferences = AppPreferences(allowCloud: !preview);
+  try {
+    await preferences.load();
+  } catch (_) {
+    // A restore or keystore reset can make old settings unavailable.
+  }
   runApp(
     BumitiApp(
       store: preview
           ? PreviewExpenseStore(seedSamples: seedSamples)
           : SqliteExpenseStore(seedSamples: seedSamples),
       preview: preview,
+      preferences: preferences,
     ),
   );
 }
@@ -29,10 +38,16 @@ const ink = Color(0xff17302b);
 const accent = Color(0xff146a52);
 
 class BumitiApp extends StatelessWidget {
-  const BumitiApp({super.key, required this.store, this.preview = false});
+  const BumitiApp({
+    super.key,
+    required this.store,
+    this.preview = false,
+    this.preferences,
+  });
 
   final ExpenseStore store;
   final bool preview;
+  final AppPreferences? preferences;
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +83,22 @@ class BumitiApp extends StatelessWidget {
       supportedLocales: const [Locale('vi', 'VN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: theme,
-      home: ExpenseHome(store: store, preview: preview),
+      home: preferences == null
+          ? ExpenseHome(store: store, preview: preview)
+          : ListenableBuilder(
+              listenable: preferences!,
+              builder: (context, child) {
+                final connection = preferences!.connection;
+                return ExpenseHome(
+                  key: ValueKey(connection),
+                  store: connection == null
+                      ? store
+                      : CloudExpenseStore(connection),
+                  preview: preview,
+                  preferences: preferences,
+                );
+              },
+            ),
     );
   }
 }

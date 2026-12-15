@@ -33,6 +33,10 @@ migrate_working_dir/
 /build/
 /coverage/
 /handoff/
+/.private/
+**/bin/
+**/obj/
+**/.env
 
 # Symbolication related
 app.*.symbols

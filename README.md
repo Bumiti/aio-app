@@ -1,11 +1,12 @@
 # Bumiti · Sổ chi tiêu gia đình
 
-App Flutter cho iPhone và Android. Màn hình chính hiển thị tổng chi theo tháng, phần chi chung và các khoản theo ngày. Có thể thêm, sửa, xóa và lọc khoản chi chung hoặc riêng.
+App Flutter cho iPhone và Android. Xem tổng theo tháng hoặc chạm ngày trên tab **Lịch** để xem các khoản hôm đó. Lọc theo sổ **Bumiti / Em bé** và theo chi chung hoặc riêng. Menu bên có lối tắt, thanh dưới chuyển giữa Chi tiêu, Lịch và Cài đặt.
 
 - Khi thêm khoản chi, nhập **25** để lưu **25.000 ₫**, hoặc **25,5** để lưu **25.500 ₫**. App lưu số tiền theo đồng Việt Nam. Cờ **Chi chung** đánh dấu khoản chung và tổng tháng vẫn tính cả khoản.
 - Ngày mặc định là hôm nay. Thứ và tháng được tính tự động từ ngày.
 - Khi cài lần đầu, app nạp 7 khoản chi giả lập. Chuyển tới **tháng 12/2026** để xem 5 khoản mẫu, tổng **390.000 ₫**, hoặc **tháng 11/2026** để xem 2 khoản còn lại. Menu **Xóa dữ liệu mẫu** chỉ xóa các khoản được nạp sẵn, kể cả khoản mẫu đã sửa.
-- Android/iOS lưu bằng SQLite trong vùng dữ liệu của app. Mỗi máy có sổ riêng. Bản này chưa kết nối ASP.NET Core, Neon, đăng nhập hoặc đồng bộ Google Sheets. Bản web chỉ dùng để xem thử và dữ liệu thay đổi mất khi tải lại.
+- Android/iOS lưu bằng SQLite khi dùng sổ trên thiết bị. Muốn dùng chung dữ liệu, kết nối sổ gia đình qua ASP.NET Core và PostgreSQL trong Cài đặt. Bản web dùng để xem thử và các thay đổi mất khi tải lại.
+- Backend, cách nhập dữ liệu gốc và đồng bộ báo cáo sang Sheets có trong [hướng dẫn cấu hình](CAU-HINH-DB.md).
 
 ## Bàn giao build
 

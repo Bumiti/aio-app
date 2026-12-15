@@ -1,0 +1,6 @@
+**
+!backend/
+!backend/Bumiti.Api/
+!backend/Bumiti.Api/*.cs
+!backend/Bumiti.Api/*.csproj
+!backend/Dockerfile
