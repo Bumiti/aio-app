@@ -5,6 +5,7 @@ import 'src/app_preferences.dart';
 import 'src/cloud_expense_store.dart';
 import 'src/expense_home.dart';
 import 'src/expense_store.dart';
+import 'src/web_family_home.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +13,7 @@ Future<void> main() async {
     'SEED_SAMPLE_DATA',
     defaultValue: true,
   );
+  const hostedWeb = kIsWeb && bool.fromEnvironment('BUMITI_HOSTED_WEB');
   final preview =
       kIsWeb ||
       (defaultTargetPlatform != TargetPlatform.iOS &&
@@ -29,6 +31,7 @@ Future<void> main() async {
           : SqliteExpenseStore(seedSamples: seedSamples),
       preview: preview,
       preferences: preferences,
+      hostedWeb: hostedWeb,
     ),
   );
 }
@@ -43,11 +46,13 @@ class BumitiApp extends StatelessWidget {
     required this.store,
     this.preview = false,
     this.preferences,
+    this.hostedWeb = false,
   });
 
   final ExpenseStore store;
   final bool preview;
   final AppPreferences? preferences;
+  final bool hostedWeb;
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +88,9 @@ class BumitiApp extends StatelessWidget {
       supportedLocales: const [Locale('vi', 'VN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: theme,
-      home: preferences == null
+      home: hostedWeb
+          ? WebFamilyHome(preferences: preferences!)
+          : preferences == null
           ? ExpenseHome(store: store, preview: preview)
           : ListenableBuilder(
               listenable: preferences!,

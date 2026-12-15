@@ -8,10 +8,12 @@ class ExpenseSettings extends StatelessWidget {
     super.key,
     required this.preferences,
     required this.onRemoveSamples,
+    this.onWebSignOut,
   });
 
   final AppPreferences? preferences;
   final VoidCallback? onRemoveSamples;
+  final Future<void> Function()? onWebSignOut;
 
   Future<void> _change(
     BuildContext context,
@@ -32,6 +34,7 @@ class ExpenseSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = preferences;
     final connecting = settings?.connection;
+    final cloud = connecting != null || onWebSignOut != null;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
@@ -56,12 +59,12 @@ class ExpenseSettings extends StatelessWidget {
         Text('Dữ liệu', style: Theme.of(context).textTheme.titleLarge),
         ListTile(
           leading: Icon(
-            connecting == null
-                ? Icons.phone_android_rounded
-                : Icons.cloud_done_outlined,
+            !cloud ? Icons.phone_android_rounded : Icons.cloud_done_outlined,
           ),
-          title: Text(connecting == null ? 'Lưu trên thiết bị' : 'Sổ gia đình'),
-          subtitle: Text(connecting?.url ?? 'Chỉ xem được trên máy này'),
+          title: Text(cloud ? 'Sổ gia đình' : 'Lưu trên thiết bị'),
+          subtitle: Text(
+            cloud ? 'Đồng bộ qua máy chủ' : 'Chỉ xem được trên máy này',
+          ),
         ),
         if (settings?.allowCloud == true)
           ListTile(
@@ -81,6 +84,12 @@ class ExpenseSettings extends StatelessWidget {
             title: const Text('Quay về sổ trên thiết bị'),
             subtitle: const Text('Các khoản trên máy chủ vẫn được giữ'),
             onTap: () => _change(context, settings!.disconnect),
+          ),
+        if (onWebSignOut != null)
+          ListTile(
+            leading: const Icon(Icons.logout),
+            title: const Text('Đăng xuất'),
+            onTap: () => _change(context, onWebSignOut!),
           ),
         if (onRemoveSamples != null)
           ListTile(

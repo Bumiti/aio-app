@@ -25,11 +25,13 @@ class ExpenseHome extends StatefulWidget {
     required this.store,
     this.preview = false,
     this.preferences,
+    this.onWebSignOut,
   });
 
   final ExpenseStore store;
   final bool preview;
   final AppPreferences? preferences;
+  final Future<void> Function()? onWebSignOut;
 
   @override
   State<ExpenseHome> createState() => _ExpenseHomeState();
@@ -211,7 +213,8 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
-              widget.preferences?.connection == null
+              widget.preferences?.connection == null &&
+                      widget.onWebSignOut == null
                   ? 'Sổ trên thiết bị'
                   : 'Sổ gia đình',
             ),
@@ -398,6 +401,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
     if (isSettings) {
       page = ExpenseSettings(
         preferences: widget.preferences,
+        onWebSignOut: widget.onWebSignOut,
         onRemoveSamples: canWrite && _expenses.any((item) => item.isSample)
             ? () => _confirmRemove()
             : null,
@@ -428,7 +432,9 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
-          if (!isSettings && widget.preferences?.connection != null)
+          if (!isSettings &&
+              (widget.preferences?.connection != null ||
+                  widget.onWebSignOut != null))
             IconButton(
               tooltip: 'Tải lại sổ gia đình',
               onPressed: canWrite ? () => _reload() : null,

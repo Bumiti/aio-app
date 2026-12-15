@@ -65,7 +65,7 @@ dotnet run --project backend/Bumiti.Api
 
 Để thử trên máy ảo Android bằng bản debug, dùng URL `http://10.0.2.2:5158`. Bản release chỉ nhận địa chỉ HTTPS.
 
-Để đưa lên Render, tạo **Web Service** từ repo có code backend, chọn môi trường **Docker**, Dockerfile `backend/Dockerfile`, build context là thư mục gốc repo. Đặt Health Check Path là `/health`. Thêm biến môi trường:
+Để đưa lên Render, tạo **Web Service** từ repo `Bumiti/aio-app`, nhánh `main`, chọn môi trường **Docker**, Dockerfile `backend/Dockerfile`, build context là thư mục gốc repo. Đặt Health Check Path là `/health`. Dockerfile build cả giao diện web và API. Nếu dùng service cũ có Build Filters, thêm `lib/**`, `web/**`, `assets/sample_expenses.json`, `pubspec.yaml` và `pubspec.lock` vào các đường dẫn kích hoạt build. Thêm biến môi trường:
 
 | Tên | Giá trị |
 | --- | --- |
@@ -82,7 +82,15 @@ Trong Bumiti vào **Cài đặt → Kết nối sổ gia đình**, nhập địa
 
 Mã gia đình có quyền xem và sửa cả hai sổ. Chỉ chia sẻ với thành viên được phép. Sổ trên điện thoại và sổ máy chủ là hai nguồn riêng; chuyển chế độ không đẩy các khoản mẫu hay chi cũ lên DB. Khi đang dùng sổ gia đình, lưu khoản chi cần kết nối mạng.
 
-## 5. Đồng bộ sang Google Sheets (tùy chọn)
+## 5. Dùng Bumiti web trên iPhone
+
+Sau khi Render deploy xong, mở địa chỉ gốc `https://<service>.onrender.com` trên Safari. Nhập cùng mã `Bumiti__FamilyKey` đang dùng trên Android. Bản web lưu phiên trên trình duyệt, nên không cần nhập địa chỉ API hoặc nhập mã lại mỗi lần mở.
+
+Muốn có biểu tượng Bumiti trên iPhone, mở trang trong Safari rồi chọn **Chia sẻ → Thêm vào màn hình chính**. Nếu có nút **Mở dưới dạng ứng dụng web**, bật nút đó. Sau khi mở từ biểu tượng lần đầu, Safari có thể yêu cầu nhập mã lại. [Hướng dẫn của Apple](https://support.apple.com/guide/iphone/iphea86e5236/ios)
+
+Web và Android dùng cùng DB. Khi cần xem khoản mới từ máy kia, tải lại danh sách bằng nút trên thanh trên. Để thoát trên thiết bị dùng chung, vào **Cài đặt → Đăng xuất**.
+
+## 6. Đồng bộ sang Google Sheets (tùy chọn)
 
 1. Dùng một file Google Sheets riêng tư. Mở **Tiện ích mở rộng → Apps Script**, chép nội dung [sheets-export.gs](backend/tools/sheets-export.gs). Thêm dịch vụ nâng cao **Google Sheets API** trong mục **Services**.
 2. Trong **Project Settings → Script properties**, đặt `BUMITI_API_URL` là địa chỉ Render, `BUMITI_EXPORT_KEY` là mã xuất riêng và `BUMITI_SPREADSHEET_ID` là đoạn giữa `/d/` và `/edit` trong link Sheets.

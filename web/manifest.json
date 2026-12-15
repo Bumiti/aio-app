@@ -1,12 +1,13 @@
 {
     "name": "Bumiti",
     "short_name": "Bumiti",
-    "start_url": ".",
+    "id": "./",
+    "start_url": "./",
+    "scope": "./",
     "display": "standalone",
     "background_color": "#146a52",
     "theme_color": "#146a52",
     "description": "S? chi ti?u gia ??nh Bumiti.",
-    "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
         {

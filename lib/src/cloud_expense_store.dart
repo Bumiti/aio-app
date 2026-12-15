@@ -41,7 +41,9 @@ class CloudConnection {
 class CloudExpenseStore implements ExpenseStore {
   CloudExpenseStore(this.connection);
 
-  final CloudConnection connection;
+  CloudExpenseStore.web() : connection = null;
+
+  final CloudConnection? connection;
 
   Future<http.Response> _request(
     String method,
@@ -50,13 +52,18 @@ class CloudExpenseStore implements ExpenseStore {
   ]) async {
     final client = http.Client();
     try {
-      final request =
-          http.Request(
-              method,
-              Uri.parse('${connection.url}/api/expenses$suffix'),
-            )
-            ..followRedirects = false
-            ..headers['Authorization'] = 'Bearer ${connection.key}';
+      final mobile = connection;
+      final request = http.Request(
+        method,
+        mobile == null
+            ? Uri.base.resolve('/api/expenses$suffix')
+            : Uri.parse('${mobile.url}/api/expenses$suffix'),
+      )..followRedirects = false;
+      if (mobile == null) {
+        request.headers['X-Bumiti-Web'] = '1';
+      } else {
+        request.headers['Authorization'] = 'Bearer ${mobile.key}';
+      }
       if (body != null) {
         request.headers['Content-Type'] = 'application/json; charset=utf-8';
         request.body = jsonEncode(body);
@@ -66,6 +73,11 @@ class CloudExpenseStore implements ExpenseStore {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 90));
       if (response.statusCode == 401) {
+        if (mobile == null) {
+          throw const FormatException(
+            'Phiên đăng nhập đã hết. Tải lại trang để nhập mã gia đình.',
+          );
+        }
         throw const FormatException('Mã gia đình không đúng.');
       }
       if (response.statusCode == 404 || response.statusCode == 409) {

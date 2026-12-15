@@ -36,25 +36,33 @@ var exportKey = ReadKey("Bumiti:ExportKey", required: false);
 var app = builder.Build();
 app.UseExceptionHandler(exceptionApp => exceptionApp.Run(context =>
     Results.Problem(statusCode: 500, title: "Không xử lý được yêu cầu.").ExecuteAsync(context)));
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
+});
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+var webSession = new FamilyWebSession(familyKey);
+webSession.Map(app);
+app.MapGet("/api/expenses/export", async (HttpContext context, CancellationToken ct) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return FamilyWebSession.MatchesBearer(context.Request, exportKey)
+        ? Results.Ok(await db.List(null, null, ct))
+        : Results.Unauthorized();
+});
 var api = app.MapGroup("/api/expenses");
 api.AddEndpointFilter(async (ctx, next) =>
 {
     var request = ctx.HttpContext.Request;
-    var export = request.Path.Equals("/api/expenses/export", StringComparison.OrdinalIgnoreCase);
-    var header = request.Headers.Authorization.ToString();
-    var expected = export ? exportKey : familyKey;
-    if (expected is null || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ||
-        !CryptographicOperations.FixedTimeEquals(expected, Hash(header[7..])))
-        return Results.Unauthorized();
     ctx.HttpContext.Response.Headers.CacheControl = "no-store";
+    if (!FamilyWebSession.MatchesBearer(request, familyKey) && !webSession.IsAuthenticated(request))
+        return Results.Unauthorized();
     return await next(ctx);
 });
 
 api.MapGet("", async (DateOnly? from, DateOnly? to, CancellationToken ct) =>
     from > to ? Results.BadRequest() : Results.Ok(await db.List(from, to, ct)));
-
-api.MapGet("/export", async (CancellationToken ct) => Results.Ok(await db.List(null, null, ct)));
 
 api.MapPost("", async (Expense expense, CancellationToken ct) =>
 {
