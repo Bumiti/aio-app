@@ -82,7 +82,7 @@ class BumitiApp extends StatelessWidget {
       ),
     );
     return MaterialApp(
-      title: 'Chi tiêu Bumiti',
+      title: 'TiLy',
       debugShowCheckedModeBanner: false,
       locale: const Locale('vi', 'VN'),
       supportedLocales: const [Locale('vi', 'VN')],
@@ -97,12 +97,13 @@ class BumitiApp extends StatelessWidget {
               builder: (context, child) {
                 final connection = preferences!.connection;
                 return ExpenseHome(
-                  key: ValueKey(connection),
+                  key: ValueKey((connection?.url, connection?.key)),
                   store: connection == null
                       ? store
                       : CloudExpenseStore(connection),
                   preview: preview,
                   preferences: preferences,
+                  account: preferences!.account,
                 );
               },
             ),

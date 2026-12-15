@@ -6,6 +6,7 @@ import 'expense_calendar.dart';
 import 'expense_form.dart';
 import 'expense_settings.dart';
 import 'expense_store.dart';
+import 'tily_account.dart';
 
 enum _View { all, shared, personal }
 
@@ -26,12 +27,14 @@ class ExpenseHome extends StatefulWidget {
     this.preview = false,
     this.preferences,
     this.onWebSignOut,
+    this.account,
   });
 
   final ExpenseStore store;
   final bool preview;
   final AppPreferences? preferences;
   final Future<void> Function()? onWebSignOut;
+  final TiLySession? account;
 
   @override
   State<ExpenseHome> createState() => _ExpenseHomeState();
@@ -209,7 +212,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           ListTile(
             leading: const Icon(Icons.account_balance_wallet_outlined),
             title: const Text(
-              'Bumiti',
+              'TiLy',
               style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
             ),
             subtitle: Text(
@@ -402,6 +405,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
       page = ExpenseSettings(
         preferences: widget.preferences,
         onWebSignOut: widget.onWebSignOut,
+        account: widget.account,
         onRemoveSamples: canWrite && _expenses.any((item) => item.isSample)
             ? () => _confirmRemove()
             : null,
@@ -428,7 +432,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
       drawer: _drawer(),
       appBar: AppBar(
         title: Text(
-          _page == _Page.expenses ? 'Bumiti' : _page.label,
+          _page == _Page.expenses ? 'TiLy' : _page.label,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [

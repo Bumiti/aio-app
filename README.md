@@ -1,4 +1,4 @@
-# Bumiti · Sổ chi tiêu gia đình
+# TiLy · Sổ chi tiêu gia đình
 
 App Flutter cho iPhone và Android. Xem tổng theo tháng hoặc chạm ngày trên tab **Lịch** để xem các khoản hôm đó. Lọc theo sổ **Bumiti / Em bé** và theo chi chung hoặc riêng. Menu bên có lối tắt, thanh dưới chuyển giữa Chi tiêu, Lịch và Cài đặt.
 
@@ -7,7 +7,7 @@ App Flutter cho iPhone và Android. Xem tổng theo tháng hoặc chạm ngày t
 - Khi cài lần đầu, app nạp 7 khoản chi giả lập. Chuyển tới **tháng 12/2026** để xem 5 khoản mẫu, tổng **390.000 ₫**, hoặc **tháng 11/2026** để xem 2 khoản còn lại. Menu **Xóa dữ liệu mẫu** chỉ xóa các khoản được nạp sẵn, kể cả khoản mẫu đã sửa.
 - Android/iOS lưu bằng SQLite khi dùng sổ trên thiết bị. Muốn dùng chung dữ liệu, kết nối sổ gia đình qua ASP.NET Core và PostgreSQL trong Cài đặt.
 - Bản web chạy ở địa chỉ gốc của API trên Render. Mở link, nhập mã gia đình rồi dùng cùng dữ liệu với Android. Trên iPhone có thể thêm Bumiti vào màn hình chính từ Safari.
-- Backend, cách nhập dữ liệu gốc và đồng bộ báo cáo sang Sheets có trong [hướng dẫn cấu hình](CAU-HINH-DB.md).
+- Backend, cách nhập dữ liệu gốc và đồng bộ báo cáo sang Sheets có trong [hướng dẫn cấu hình](CAU-HINH-DB.md). Xem [khởi tạo tài khoản và quản trị TiLy](TAI-KHOAN-TILY.md) cho bản 1.2.
 
 ## Bàn giao build
 
@@ -37,4 +37,4 @@ flutter run
 
 Có thể thêm `--dart-define=SEED_SAMPLE_DATA=false` vào lệnh build/run nếu muốn cài mới với sổ trống. Tùy chọn chỉ áp dụng khi SQLite được tạo lần đầu.
 
-Xem thử giao diện với dữ liệu giả lập trên Chrome bằng `flutter run -d chrome`. Dockerfile đóng gói bản Flutter Web đã build cùng backend. Xem [cách mở và cập nhật bản web trên iPhone](CAU-HINH-DB.md#5-dùng-bumiti-web-trên-iphone).
+Xem thử giao diện với dữ liệu giả lập trên Chrome bằng `flutter run -d chrome`. Dockerfile đóng gói bản Flutter Web đã build cùng backend. Xem [cách mở và cập nhật bản web trên iPhone](CAU-HINH-DB.md#5-dùng-tily-web-trên-iphone).

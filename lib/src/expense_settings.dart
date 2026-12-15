@@ -1,18 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_preferences.dart';
-import 'cloud_expense_store.dart';
+import 'tily_account.dart';
+import 'tily_admin.dart';
+import 'tily_sign_in.dart';
 
 class ExpenseSettings extends StatelessWidget {
   const ExpenseSettings({
     super.key,
     required this.preferences,
     required this.onRemoveSamples,
+    this.account,
     this.onWebSignOut,
   });
 
   final AppPreferences? preferences;
   final VoidCallback? onRemoveSamples;
+  final TiLySession? account;
   final Future<void> Function()? onWebSignOut;
 
   Future<void> _change(
@@ -33,8 +37,10 @@ class ExpenseSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = preferences;
-    final connecting = settings?.connection;
-    final cloud = connecting != null || onWebSignOut != null;
+    final member = account;
+    final connection = settings?.connection;
+    final cloud = connection != null || member != null || onWebSignOut != null;
+    final signOut = onWebSignOut ?? (settings?.disconnect);
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
@@ -56,40 +62,76 @@ class ExpenseSettings extends StatelessWidget {
                     _change(context, () => settings.setShowSharedTotal(value)),
         ),
         const Divider(),
-        Text('Dữ liệu', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          'Tài khoản và dữ liệu',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         ListTile(
           leading: Icon(
-            !cloud ? Icons.phone_android_rounded : Icons.cloud_done_outlined,
+            cloud ? Icons.cloud_done_outlined : Icons.phone_android_rounded,
           ),
-          title: Text(cloud ? 'Sổ gia đình' : 'Lưu trên thiết bị'),
+          title: Text(
+            member?.user.username ??
+                (cloud ? 'Sổ gia đình' : 'Lưu trên thiết bị'),
+          ),
           subtitle: Text(
-            cloud ? 'Đồng bộ qua máy chủ' : 'Chỉ xem được trên máy này',
+            member != null
+                ? (member.user.isAdmin ? 'Quản trị viên' : 'Thành viên')
+                : (cloud
+                      ? 'Đang dùng mã gia đình cũ'
+                      : 'Chỉ xem được trên máy này'),
           ),
         ),
         if (settings?.allowCloud == true)
           ListTile(
-            leading: const Icon(Icons.link_rounded),
-            title: Text(
-              connecting == null ? 'Kết nối sổ gia đình' : 'Đổi kết nối',
-            ),
-            onTap: () => showDialog<void>(
-              context: context,
-              barrierDismissible: false,
-              builder: (_) => _ConnectionDialog(preferences: settings!),
+            leading: const Icon(Icons.login),
+            title: Text(member == null ? 'Đăng nhập TiLy' : 'Đổi tài khoản'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (routeContext) => TiLySignIn(
+                  initialUrl: connection?.url,
+                  onSignIn: (session) async {
+                    await settings!.signIn(session);
+                    if (routeContext.mounted) Navigator.pop(routeContext);
+                  },
+                ),
+              ),
             ),
           ),
-        if (connecting != null)
+        if (member != null) ...[
+          if (member.user.isAdmin)
+            ListTile(
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: const Text('Quản trị tài khoản'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TiLyAdmin(session: member),
+                ),
+              ),
+            ),
           ListTile(
-            leading: const Icon(Icons.link_off_rounded),
-            title: const Text('Quay về sổ trên thiết bị'),
-            subtitle: const Text('Các khoản trên máy chủ vẫn được giữ'),
-            onTap: () => _change(context, settings!.disconnect),
+            leading: const Icon(Icons.key_outlined),
+            title: const Text('Đổi mật khẩu'),
+            onTap: () async {
+              final changed = await showDialog<bool>(
+                context: context,
+                builder: (_) => TiLyChangePassword(client: member.client),
+              );
+              if (changed == true && context.mounted && signOut != null) {
+                await _change(context, signOut);
+              }
+            },
           ),
-        if (onWebSignOut != null)
+        ],
+        if (cloud && signOut != null)
           ListTile(
             leading: const Icon(Icons.logout),
-            title: const Text('Đăng xuất'),
-            onTap: () => _change(context, onWebSignOut!),
+            title: Text(
+              member == null && onWebSignOut == null
+                  ? 'Quay về sổ trên thiết bị'
+                  : 'Đăng xuất',
+            ),
+            onTap: () => _change(context, signOut),
           ),
         if (onRemoveSamples != null)
           ListTile(
@@ -100,101 +142,4 @@ class ExpenseSettings extends StatelessWidget {
       ],
     );
   }
-}
-
-class _ConnectionDialog extends StatefulWidget {
-  const _ConnectionDialog({required this.preferences});
-  final AppPreferences preferences;
-
-  @override
-  State<_ConnectionDialog> createState() => _ConnectionDialogState();
-}
-
-class _ConnectionDialogState extends State<_ConnectionDialog> {
-  late final _url = TextEditingController(
-    text: widget.preferences.connection?.url,
-  );
-  final _key = TextEditingController();
-  bool _waiting = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _url.dispose();
-    _key.dispose();
-    super.dispose();
-  }
-
-  Future<void> _connect() async {
-    setState(() {
-      _waiting = true;
-      _error = null;
-    });
-    try {
-      await widget.preferences.connect(
-        CloudConnection.parse(_url.text, _key.text),
-      );
-      if (mounted) Navigator.pop(context);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _waiting = false;
-        _error = error is FormatException
-            ? error.message
-            : 'Chưa kết nối được. Kiểm tra địa chỉ và mạng rồi thử lại.';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_waiting,
-    child: AlertDialog(
-      title: const Text('Kết nối sổ gia đình'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Dùng cùng địa chỉ và mã gia đình trên các điện thoại. Sổ đang lưu trên máy vẫn được giữ riêng.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _url,
-              enabled: !_waiting,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Địa chỉ máy chủ'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _key,
-              enabled: !_waiting,
-              obscureText: true,
-              autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Mã gia đình'),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _waiting ? null : () => Navigator.pop(context),
-          child: const Text('Hủy'),
-        ),
-        FilledButton(
-          onPressed: _waiting ? null : _connect,
-          child: Text(_waiting ? 'Đang kết nối…' : 'Kết nối'),
-        ),
-      ],
-    ),
-  );
 }

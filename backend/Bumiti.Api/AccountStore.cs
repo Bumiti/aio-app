@@ -1,0 +1,207 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Identity;
+using Npgsql;
+
+internal record Account(Guid Id, string Username, string Role, bool Active);
+internal record AccountCredentials(string Username, string Password);
+internal record NewAccount(string Username, string Password, string Role);
+internal record AccountChange(string Role, bool Active);
+internal record PasswordChange(string Password);
+internal record OwnPasswordChange(string CurrentPassword, string Password);
+
+internal sealed class AccountStore(NpgsqlDataSource db)
+{
+    private static readonly PasswordHasher<string> Hasher = new();
+    private static readonly string DummyHash = Hasher.HashPassword("", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+    private static readonly Regex UsernameRule = new("^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$", RegexOptions.CultureInvariant);
+
+    public static bool ValidUsername(string? value) => value is not null && UsernameRule.IsMatch(value);
+    public static bool ValidPassword(string? value) => value is { Length: >= 12 and <= 128 };
+    public static bool ValidRole(string? value) => value is "admin" or "member";
+
+    public async Task Initialize(string? bumitPassword = null, string? lylyPassword = null)
+    {
+        await using var connection = await db.OpenConnectionAsync();
+        await using var tx = await connection.BeginTransactionAsync();
+        await using var command = new NpgsqlCommand("""
+            SELECT pg_advisory_xact_lock(452030150);
+            CREATE TABLE IF NOT EXISTS tily_users (
+                id uuid PRIMARY KEY,
+                username varchar(32) NOT NULL,
+                normalized_username varchar(32) NOT NULL UNIQUE,
+                password_hash text NOT NULL,
+                role text NOT NULL CHECK (role IN ('admin','member')),
+                active boolean NOT NULL DEFAULT true
+            );
+            CREATE TABLE IF NOT EXISTS tily_sessions (
+                token_hash bytea PRIMARY KEY,
+                user_id uuid NOT NULL REFERENCES tily_users(id),
+                expires_at timestamptz NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS tily_sessions_user ON tily_sessions(user_id);
+            """, connection, tx);
+        await command.ExecuteNonQueryAsync();
+        foreach (var (username, password, role) in new[] { ("Bumit", bumitPassword, "admin"), ("LyLy", lylyPassword, "member") })
+        {
+            if (string.IsNullOrEmpty(password)) continue;
+            if (!ValidPassword(password))
+                throw new InvalidOperationException($"Initial password for {username} must have 12–128 characters.");
+            await using var add = new NpgsqlCommand(InsertSql + " ON CONFLICT (normalized_username) DO NOTHING", connection, tx);
+            AddAccountParameters(add, username, password, role);
+            await add.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
+    }
+
+    public async Task<(Account Account, string Token)?> Login(string username, string password, CancellationToken ct)
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        Account? user = null;
+        var hash = DummyHash;
+        await using (var select = new NpgsqlCommand("""
+            SELECT id,username,role,active,password_hash FROM tily_users
+            WHERE normalized_username=@username FOR SHARE
+            """, connection, tx))
+        {
+            select.Parameters.AddWithValue("username", username.ToUpperInvariant());
+            await using var reader = await select.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                user = Read(reader);
+                hash = reader.GetString(4);
+            }
+        }
+        var verified = Hasher.VerifyHashedPassword("", hash, password);
+        if (verified == PasswordVerificationResult.Failed || user is not { Active: true }) return null;
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await using var insert = new NpgsqlCommand("""
+            DELETE FROM tily_sessions WHERE user_id=@id AND expires_at<=now();
+            INSERT INTO tily_sessions(token_hash,user_id,expires_at)
+            VALUES(@token,@id,now()+interval '30 days')
+            """, connection, tx);
+        insert.Parameters.AddWithValue("id", user.Id);
+        insert.Parameters.AddWithValue("token", HashToken(token));
+        await insert.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return (user, token);
+    }
+
+    public async Task<Account?> Authenticate(string? token, CancellationToken ct)
+    {
+        if (token is not { Length: 64 }) return null;
+        await using var query = db.CreateCommand("""
+            SELECT u.id,u.username,u.role,u.active FROM tily_sessions s
+            JOIN tily_users u ON u.id=s.user_id
+            WHERE s.token_hash=@token AND s.expires_at>now() AND u.active
+            """);
+        query.Parameters.AddWithValue("token", HashToken(token));
+        await using var reader = await query.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? Read(reader) : null;
+    }
+
+    public async Task Logout(string token, CancellationToken ct)
+    {
+        if (token.Length != 64) return;
+        await using var command = db.CreateCommand("DELETE FROM tily_sessions WHERE token_hash=@token");
+        command.Parameters.AddWithValue("token", HashToken(token));
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<List<Account>> List(CancellationToken ct)
+    {
+        await using var query = db.CreateCommand("SELECT id,username,role,active FROM tily_users ORDER BY normalized_username");
+        await using var reader = await query.ExecuteReaderAsync(ct);
+        var users = new List<Account>();
+        while (await reader.ReadAsync(ct)) users.Add(Read(reader));
+        return users;
+    }
+
+    public async Task<bool> HasActiveAdmin()
+    {
+        await using var command = db.CreateCommand(
+            "SELECT EXISTS (SELECT 1 FROM tily_users WHERE active AND role='admin')");
+        return await command.ExecuteScalarAsync() is true;
+    }
+
+    public async Task<bool> Create(NewAccount user, CancellationToken ct)
+    {
+        await using var command = db.CreateCommand(InsertSql + " ON CONFLICT (normalized_username) DO NOTHING");
+        AddAccountParameters(command, user.Username, user.Password, user.Role);
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    public async Task<bool> Update(Guid actorId, Guid id, AccountChange change, CancellationToken ct)
+    {
+        // Serializes two admins trying to disable or demote each other.
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await using var lockCommand = new NpgsqlCommand("SELECT pg_advisory_xact_lock(452030151)", connection, tx);
+        await lockCommand.ExecuteNonQueryAsync(ct);
+        await using var command = new NpgsqlCommand("""
+            UPDATE tily_users u SET role=@role,active=@active
+            WHERE u.id=@id AND u.id<>@actor AND EXISTS (
+                SELECT 1 FROM tily_users WHERE id=@actor AND active AND role='admin'
+            )
+            """, connection, tx);
+        command.Parameters.AddWithValue("role", change.Role);
+        command.Parameters.AddWithValue("active", change.Active);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("actor", actorId);
+        var changed = await command.ExecuteNonQueryAsync(ct) == 1;
+        if (changed && !change.Active) await Revoke(connection, tx, id, ct);
+        await tx.CommitAsync(ct);
+        return changed;
+    }
+
+    public async Task<bool> SetPassword(Guid id, string password, string? currentPassword, CancellationToken ct)
+    {
+        await using var connection = await db.OpenConnectionAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        if (currentPassword is not null)
+        {
+            await using var check = new NpgsqlCommand(
+                "SELECT password_hash FROM tily_users WHERE id=@id AND active FOR UPDATE", connection, tx);
+            check.Parameters.AddWithValue("id", id);
+            var current = await check.ExecuteScalarAsync(ct) as string;
+            if (current is null || Hasher.VerifyHashedPassword("", current, currentPassword) == PasswordVerificationResult.Failed)
+                return false;
+        }
+        await using var update = new NpgsqlCommand(
+            "UPDATE tily_users SET password_hash=@hash WHERE id=@id", connection, tx);
+        update.Parameters.AddWithValue("hash", Hasher.HashPassword("", password));
+        update.Parameters.AddWithValue("id", id);
+        if (await update.ExecuteNonQueryAsync(ct) != 1) return false;
+        await Revoke(connection, tx, id, ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    private static async Task Revoke(NpgsqlConnection connection, NpgsqlTransaction tx, Guid id, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand("DELETE FROM tily_sessions WHERE user_id=@id", connection, tx);
+        command.Parameters.AddWithValue("id", id);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private const string InsertSql = """
+        INSERT INTO tily_users(id, username, normalized_username, password_hash, role)
+        VALUES (@id,@username,@normalized,@hash,@role)
+        """;
+
+    private static void AddAccountParameters(NpgsqlCommand command, string username, string password, string role)
+    {
+        command.Parameters.AddWithValue("id", Guid.NewGuid());
+        command.Parameters.AddWithValue("username", username);
+        command.Parameters.AddWithValue("normalized", username.ToUpperInvariant());
+        command.Parameters.AddWithValue("hash", Hasher.HashPassword("", password));
+        command.Parameters.AddWithValue("role", role);
+    }
+
+    private static Account Read(NpgsqlDataReader reader) =>
+        new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3));
+
+    private static byte[] HashToken(string token) => SHA256.HashData(Encoding.ASCII.GetBytes(token));
+}

@@ -10,6 +10,16 @@ class CloudConnection {
   const CloudConnection(this.url, this.key);
 
   factory CloudConnection.parse(String url, String key) {
+    final origin = validateUrl(url);
+    if (key.trim().length < 32 || RegExp(r'\s').hasMatch(key.trim())) {
+      throw const FormatException(
+        'Mã gia đình phải có ít nhất 32 ký tự và không có dấu cách.',
+      );
+    }
+    return CloudConnection(origin, key.trim());
+  }
+
+  static String validateUrl(String url) {
     final uri = Uri.tryParse(url.trim());
     final localHttp =
         kDebugMode &&
@@ -26,12 +36,7 @@ class CloudConnection {
         'Nhập địa chỉ HTTPS của máy chủ, không kèm đường dẫn.',
       );
     }
-    if (key.trim().length < 32 || RegExp(r'\s').hasMatch(key.trim())) {
-      throw const FormatException(
-        'Mã gia đình phải có ít nhất 32 ký tự và không có dấu cách.',
-      );
-    }
-    return CloudConnection(uri.replace(path: '').toString(), key.trim());
+    return uri.replace(path: '').toString();
   }
 
   final String url;
@@ -78,7 +83,9 @@ class CloudExpenseStore implements ExpenseStore {
             'Phiên đăng nhập đã hết. Tải lại trang để nhập mã gia đình.',
           );
         }
-        throw const FormatException('Mã gia đình không đúng.');
+        throw const FormatException(
+          'Phiên đã hết hạn hoặc chưa có quyền. Mở Cài đặt để đăng nhập lại.',
+        );
       }
       if (response.statusCode == 404 || response.statusCode == 409) {
         throw const FormatException(

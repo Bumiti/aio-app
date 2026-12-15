@@ -1,6 +1,6 @@
 # Cấu hình sổ gia đình
 
-Mỗi điện thoại nhập cùng địa chỉ API và mã gia đình để xem cùng hai sổ Bumiti và Em bé. PostgreSQL lưu dữ liệu chính. Có thể mở app ở chế độ lưu riêng trên điện thoại mà không cần máy chủ.
+PostgreSQL lưu hai sổ Bumiti và Em bé. Từ TiLy 1.2, mỗi người dùng tài khoản riêng theo [hướng dẫn đăng nhập và quản trị](TAI-KHOAN-TILY.md). Có thể mở app ở chế độ lưu riêng trên điện thoại mà không cần máy chủ.
 
 ## 1. Tạo PostgreSQL trên Neon
 
@@ -78,15 +78,15 @@ Trước khi mở app, kiểm tra `https://<service>.onrender.com/health` trả 
 
 ## 4. Kết nối điện thoại
 
-Trong Bumiti vào **Cài đặt → Kết nối sổ gia đình**, nhập địa chỉ HTTPS của Render và mã `Bumiti__FamilyKey`. Hai máy dùng cùng thông tin để xem và cập nhật cùng dữ liệu. Khi cần xem thay đổi từ máy kia, kéo xuống để tải lại hoặc chạm nút tải lại trên thanh trên.
+Trong TiLy 1.2 vào **Cài đặt → Đăng nhập TiLy**, nhập địa chỉ HTTPS của Render và tài khoản được cấp. Khi cần xem thay đổi từ máy kia, kéo xuống để tải lại hoặc chạm nút tải lại trên thanh trên. Bản 1.1 dùng **Kết nối sổ gia đình** và mã cũ trong giai đoạn chuyển tiếp.
 
 Mã gia đình có quyền xem và sửa cả hai sổ. Chỉ chia sẻ với thành viên được phép. Sổ trên điện thoại và sổ máy chủ là hai nguồn riêng; chuyển chế độ không đẩy các khoản mẫu hay chi cũ lên DB. Khi đang dùng sổ gia đình, lưu khoản chi cần kết nối mạng.
 
-## 5. Dùng Bumiti web trên iPhone
+## 5. Dùng TiLy web trên iPhone
 
-Sau khi Render deploy xong, mở địa chỉ gốc `https://<service>.onrender.com` trên Safari. Nhập cùng mã `Bumiti__FamilyKey` đang dùng trên Android. Bản web lưu phiên trên trình duyệt, nên không cần nhập địa chỉ API hoặc nhập mã lại mỗi lần mở.
+Sau khi Render deploy TiLy 1.2, mở địa chỉ gốc `https://<service>.onrender.com` trên Safari rồi nhập tên đăng nhập và mật khẩu TiLy. Bản web lưu phiên trên trình duyệt nên không cần nhập địa chỉ API hoặc đăng nhập lại mỗi lần mở.
 
-Muốn có biểu tượng Bumiti trên iPhone, mở trang trong Safari rồi chọn **Chia sẻ → Thêm vào màn hình chính**. Nếu có nút **Mở dưới dạng ứng dụng web**, bật nút đó. Sau khi mở từ biểu tượng lần đầu, Safari có thể yêu cầu nhập mã lại. [Hướng dẫn của Apple](https://support.apple.com/guide/iphone/iphea86e5236/ios)
+Muốn có biểu tượng TiLy trên iPhone, mở trang trong Safari rồi chọn **Chia sẻ → Thêm vào màn hình chính**. Nếu có nút **Mở dưới dạng ứng dụng web**, bật nút đó. Sau khi mở từ biểu tượng lần đầu, Safari có thể yêu cầu đăng nhập lại. [Hướng dẫn của Apple](https://support.apple.com/guide/iphone/iphea86e5236/ios)
 
 Web và Android dùng cùng DB. Khi cần xem khoản mới từ máy kia, tải lại danh sách bằng nút trên thanh trên. Để thoát trên thiết bị dùng chung, vào **Cài đặt → Đăng xuất**.
 
