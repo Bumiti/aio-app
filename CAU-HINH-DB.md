@@ -65,7 +65,7 @@ dotnet run --project backend/Bumiti.Api
 
 Để thử trên máy ảo Android bằng bản debug, dùng URL `http://10.0.2.2:5158`. Bản release chỉ nhận địa chỉ HTTPS.
 
-Để đưa lên Render, tạo **Web Service** từ repo `Bumiti/aio-app`, nhánh `main`, chọn môi trường **Docker**, Dockerfile `backend/Dockerfile`, build context là thư mục gốc repo. Đặt Health Check Path là `/health`. Dockerfile build cả giao diện web và API. Nếu dùng service cũ có Build Filters, thêm `lib/**`, `web/**`, `assets/sample_expenses.json`, `pubspec.yaml` và `pubspec.lock` vào các đường dẫn kích hoạt build. Thêm biến môi trường:
+Để đưa lên Render, tạo **Web Service** từ repo `Bumiti/aio-app`, nhánh `main`, chọn môi trường **Docker**, Dockerfile `backend/Dockerfile`, build context là thư mục gốc repo. Đặt Health Check Path là `/health`. Dockerfile tải gói giao diện từ GitHub Releases, kiểm tra SHA-256 và đóng gói chung với API. Thêm biến môi trường:
 
 | Tên | Giá trị |
 | --- | --- |
@@ -89,6 +89,15 @@ Sau khi Render deploy xong, mở địa chỉ gốc `https://<service>.onrender.
 Muốn có biểu tượng Bumiti trên iPhone, mở trang trong Safari rồi chọn **Chia sẻ → Thêm vào màn hình chính**. Nếu có nút **Mở dưới dạng ứng dụng web**, bật nút đó. Sau khi mở từ biểu tượng lần đầu, Safari có thể yêu cầu nhập mã lại. [Hướng dẫn của Apple](https://support.apple.com/guide/iphone/iphea86e5236/ios)
 
 Web và Android dùng cùng DB. Khi cần xem khoản mới từ máy kia, tải lại danh sách bằng nút trên thanh trên. Để thoát trên thiết bị dùng chung, vào **Cài đặt → Đăng xuất**.
+
+Khi cần phát hành lại giao diện web, chạy `flutter build web --release --no-web-resources-cdn --dart-define=BUMITI_HOSTED_WEB=true`, rồi tạo gói từ thư mục đầu ra:
+
+```powershell
+tar -czf Bumiti-Web.tar.gz -C build/web .
+(Get-FileHash Bumiti-Web.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
+```
+
+Đính kèm gói vào một GitHub Release dành cho web, trỏ tag vào commit đã build và đánh dấu **Pre-release** để giữ bản Android là Latest. Cập nhật URL và SHA-256 trong `backend/Dockerfile`, rồi push để Render triển khai. Nếu repo đang đặt Build Filters, bảo đảm `backend/Dockerfile` có trong các đường dẫn kích hoạt build.
 
 ## 6. Đồng bộ sang Google Sheets (tùy chọn)
 

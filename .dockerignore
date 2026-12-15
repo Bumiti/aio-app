@@ -4,11 +4,3 @@
 !backend/Bumiti.Api/*.cs
 !backend/Bumiti.Api/*.csproj
 !backend/Dockerfile
-!pubspec.yaml
-!pubspec.lock
-!lib/
-!lib/**
-!web/
-!web/**
-!assets/
-!assets/sample_expenses.json

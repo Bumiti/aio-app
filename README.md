@@ -37,4 +37,4 @@ flutter run
 
 Có thể thêm `--dart-define=SEED_SAMPLE_DATA=false` vào lệnh build/run nếu muốn cài mới với sổ trống. Tùy chọn chỉ áp dụng khi SQLite được tạo lần đầu.
 
-Xem thử giao diện với dữ liệu giả lập trên Chrome bằng `flutter run -d chrome`. Bản dùng chung sổ được Dockerfile build cùng backend. Xem [cách mở bản web trên iPhone](CAU-HINH-DB.md#5-dùng-bumiti-web-trên-iphone).
+Xem thử giao diện với dữ liệu giả lập trên Chrome bằng `flutter run -d chrome`. Dockerfile đóng gói bản Flutter Web đã build cùng backend. Xem [cách mở và cập nhật bản web trên iPhone](CAU-HINH-DB.md#5-dùng-bumiti-web-trên-iphone).
