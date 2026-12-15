@@ -1,9 +1,11 @@
 FROM debian:bookworm-slim AS web
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git unzip xz-utils zip \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git gzip unzip xz-utils zip \
     && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git /opt/flutter
 ENV PATH="/opt/flutter/bin:$PATH"
 ENV CI=true
+# BuildKit may run with remapped UIDs; SDK archives contain vendor file owners.
+ENV TAR_OPTIONS=--no-same-owner
 WORKDIR /web-src
 COPY pubspec.yaml pubspec.lock ./
 COPY lib/ lib/
