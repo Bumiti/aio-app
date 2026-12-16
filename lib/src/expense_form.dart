@@ -9,6 +9,7 @@ class ExpenseForm extends StatefulWidget {
     this.expense,
     this.initialDate,
     this.initialBook = ExpenseBook.bumiti,
+    this.personalBook = false,
     this.categories = ExpenseCategory.values,
     required this.onSave,
   });
@@ -16,6 +17,7 @@ class ExpenseForm extends StatefulWidget {
   final Expense? expense;
   final DateTime? initialDate;
   final ExpenseBook initialBook;
+  final bool personalBook;
   final List<ExpenseCategory> categories;
   final Future<void> Function(Expense) onSave;
 
@@ -90,8 +92,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
         title: _title.text.trim(),
         amountVnd: parseThousands(_amount.text)!,
         category: _category!,
-        book: _book,
-        shared: _shared,
+        book: widget.personalBook ? ExpenseBook.bumiti : _book,
+        shared: !widget.personalBook && _shared,
         note: _note.text.trim(),
         isSample: widget.expense?.isSample ?? false,
       );
@@ -227,36 +229,40 @@ class _ExpenseFormState extends State<ExpenseForm> {
                         '${weekdayLabel(_date)}, ${dateLabel(_date)}',
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<ExpenseBook>(
-                      initialValue: _book,
-                      decoration: const InputDecoration(
-                        labelText: 'Sổ chi tiêu',
+                    if (!widget.personalBook) ...[
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<ExpenseBook>(
+                        initialValue: _book,
+                        decoration: const InputDecoration(
+                          labelText: 'Sổ chi tiêu',
+                        ),
+                        items: [
+                          for (final book in ExpenseBook.values)
+                            DropdownMenuItem(
+                              value: book,
+                              child: Text(book.label),
+                            ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (book) => setState(() => _book = book!),
                       ),
-                      items: [
-                        for (final book in ExpenseBook.values)
-                          DropdownMenuItem(
-                            value: book,
-                            child: Text(book.label),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (book) => setState(() => _book = book!),
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      title: const Text(
-                        'Chi chung',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                        ),
+                        title: const Text(
+                          'Chi chung',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text('Khoản chi chung của hai người'),
+                        value: _shared,
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() => _shared = value),
                       ),
-                      subtitle: const Text('Khoản chi chung của hai người'),
-                      value: _shared,
-                      onChanged: _saving
-                          ? null
-                          : (value) => setState(() => _shared = value),
-                    ),
+                    ],
                     const SizedBox(height: 8),
                     TextFormField(
                       controller: _note,

@@ -13,6 +13,8 @@ internal static class AccountEndpoints
         return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..] : null;
     }
 
+    public static Account Current(HttpContext context) => (Account)context.Items[typeof(Account)]!;
+
     public static void Map(WebApplication app, AccountStore store, ExpenseDatabase expenses)
     {
         var account = app.MapGroup("/api/account");
@@ -81,17 +83,23 @@ internal static class AccountEndpoints
 
         var categories = account.MapGroup("/categories");
         categories.AddEndpointFilter(async (context, next) =>
-            await store.Authenticate(Token(context.HttpContext.Request), context.HttpContext.RequestAborted) is null
-                ? Results.Unauthorized() : await next(context));
-        categories.MapGet("", async (CancellationToken ct) => Results.Ok(await expenses.Categories(ct)));
-        categories.MapPut("/{key}", async (string key, CategoryChange input, CancellationToken ct) =>
+        {
+            var http = context.HttpContext;
+            var user = await store.Authenticate(Token(http.Request), http.RequestAborted);
+            if (user is null) return Results.Unauthorized();
+            http.Items[typeof(Account)] = user;
+            return await next(context);
+        });
+        categories.MapGet("", async (HttpContext context, CancellationToken ct) =>
+            Results.Ok(await expenses.Categories(Current(context).GuestId, ct)));
+        categories.MapPut("/{key}", async (HttpContext context, string key, CategoryChange input, CancellationToken ct) =>
         {
             var label = input.Label?.Trim();
             if (!Expense.ValidCategory(key) || label is not { Length: >= 1 and <= 40 } ||
                 input.Color is not { Length: 6 } color || !color.All(Uri.IsHexDigit))
                 return Results.BadRequest();
             var category = new CategoryLabel(key, label, color.ToUpperInvariant(), input.Archived);
-            await expenses.SaveCategory(category, ct);
+            await expenses.SaveCategory(Current(context).GuestId, category, ct);
             return Results.Ok(category);
         });
 
@@ -135,14 +143,14 @@ internal static class AccountEndpoints
         admin.MapPut("/{id:guid}", async (HttpContext context, Guid id, AccountChange change, CancellationToken ct) =>
         {
             if (!AccountStore.ValidRole(change.Role)) return Results.BadRequest();
-            var actor = (Account)context.Items[typeof(Account)]!;
+            var actor = Current(context);
             if (actor.Id == id) return Results.Conflict();
             return await store.Update(actor.Id, id, change, ct) ? Results.NoContent() : Results.NotFound();
         });
         admin.MapPut("/{id:guid}/password", async (HttpContext context, Guid id, PasswordChange change, CancellationToken ct) =>
         {
             if (!AccountStore.ValidPassword(change.Password)) return Results.BadRequest();
-            var actor = (Account)context.Items[typeof(Account)]!;
+            var actor = Current(context);
             if (id == actor.Id) return Results.Conflict();
             return await store.SetPassword(id, change.Password, null, ct) ? Results.NoContent() : Results.NotFound();
         });

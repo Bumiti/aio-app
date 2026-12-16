@@ -11,7 +11,7 @@ String _accountError(Object error) => error is TiLyAccountError
         429 => 'Đợi một phút rồi thử lại.',
         _ => 'Chưa xử lý được yêu cầu.',
       }
-    : 'Chưa kết nối được với TiLy.';
+    : 'Chưa kết nối được với All in one.';
 
 class TiLyAdmin extends StatefulWidget {
   const TiLyAdmin({super.key, required this.session});
@@ -97,7 +97,7 @@ class _TiLyAdminState extends State<TiLyAdmin> {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        '${user.isAdmin ? 'Admin' : 'Thành viên'} · ${user.active ? 'Đang hoạt động' : 'Đã khóa'}',
+                        '${user.roleLabel} · ${user.active ? 'Đang hoạt động' : 'Đã khóa'}',
                       ),
                       trailing: user.id == widget.session.user.id
                           ? const Text('Bạn')
@@ -140,7 +140,7 @@ class _UserDialogState extends State<_UserDialog> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _form = GlobalKey<FormState>();
-  late String _role = widget.user?.role ?? 'member';
+  late String _role = widget.user?.role ?? 'guest';
   late bool _active = widget.user?.active ?? true;
   bool _busy = false;
   String? _error;
@@ -208,14 +208,28 @@ class _UserDialogState extends State<_UserDialog> {
               ],
               DropdownButtonFormField<String>(
                 initialValue: _role,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Quyền'),
                 items: const [
-                  DropdownMenuItem(value: 'member', child: Text('Thành viên')),
+                  DropdownMenuItem(
+                    value: 'guest',
+                    child: Text('Khách (Guest)'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'member',
+                    child: Text('Thành viên gia đình'),
+                  ),
                   DropdownMenuItem(value: 'admin', child: Text('Admin')),
                 ],
                 onChanged: _busy
                     ? null
                     : (value) => setState(() => _role = value!),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _role == 'guest'
+                    ? 'Khách chỉ dùng sổ và danh mục của tài khoản mình.'
+                    : 'Quyền này cho phép xem và chỉnh sửa sổ gia đình.',
               ),
               if (widget.user != null)
                 SwitchListTile(

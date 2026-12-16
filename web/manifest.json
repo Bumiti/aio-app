@@ -1,13 +1,13 @@
 {
-    "name": "TiLy",
-    "short_name": "TiLy",
+    "name": "All in one",
+    "short_name": "All in one",
     "id": "./",
     "start_url": "./",
     "scope": "./",
     "display": "standalone",
     "background_color": "#146a52",
     "theme_color": "#146a52",
-    "description": "Sổ chi tiêu gia đình TiLy.",
+    "description": "Sổ chi tiêu gia đình All in one.",
     "prefer_related_applications": false,
     "icons": [
         {

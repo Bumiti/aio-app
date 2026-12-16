@@ -8,11 +8,11 @@ import 'package:http/testing.dart';
 void main() {
   const installed = TiLyVersion(1, 3, 1, build: 6);
   final package = {
-    'name': 'TiLy-Android-1.12.0.apk',
+    'name': 'All-in-one-Android-1.12.0.apk',
     'state': 'uploaded',
     'size': 59000000,
     'digest': 'sha256:${'a' * 64}',
-    'browser_download_url': 'https://github.com/Bumiti/aio-app/releases/download/v1.12.0/TiLy-Android-1.12.0.apk',
+    'browser_download_url': 'https://github.com/Bumiti/aio-app/releases/download/v1.12.0/All-in-one-Android-1.12.0.apk',
   };
 
   TiLyUpdateFeed android({
@@ -64,7 +64,7 @@ void main() {
       throwsFormatException,
     );
     expect(
-      await android(asset: {...package, 'name': 'TiLy-Web-1.12.0.tar.gz'})
+      await android(asset: {...package, 'name': 'All-in-one-Web-1.12.0.tar.gz'})
           .android(installed),
       isNull,
     );

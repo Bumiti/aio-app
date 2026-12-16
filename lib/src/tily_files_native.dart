@@ -144,7 +144,7 @@ class _TiLyFilesState extends State<TiLyFiles> {
       context,
       name,
       detail: directory
-          ? 'Thao tác này xóa cả nội dung trong thư mục của TiLy.'
+          ? 'Thao tác này xóa cả nội dung trong thư mục của All in one.'
           : null,
     );
     if (mounted && confirmed) {

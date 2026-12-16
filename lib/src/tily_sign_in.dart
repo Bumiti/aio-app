@@ -61,7 +61,9 @@ class _TiLySignInState extends State<TiLySignIn> {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Chưa kết nối được với TiLy. Bạn thử lại nhé.');
+        setState(
+          () => _error = 'Chưa kết nối được với All in one. Bạn thử lại nhé.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -95,7 +97,7 @@ class _TiLySignInState extends State<TiLySignIn> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'TiLy',
+                      'All in one',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium
                           ?.copyWith(fontWeight: FontWeight.w800),
@@ -157,7 +159,7 @@ class _TiLySignInState extends State<TiLySignIn> {
                             autocorrect: false,
                             keyboardType: TextInputType.url,
                             decoration: const InputDecoration(
-                              labelText: 'Địa chỉ TiLy',
+                              labelText: 'Địa chỉ All in one',
                             ),
                           ),
                         ],

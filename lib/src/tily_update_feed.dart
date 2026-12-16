@@ -9,7 +9,7 @@ class TiLyVersion implements Comparable<TiLyVersion> {
     final match = RegExp(r'^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')
         .firstMatch(version);
     if (match == null) {
-      throw const FormatException('Phiên bản TiLy không hợp lệ.');
+      throw const FormatException('Phiên bản All in one không hợp lệ.');
     }
     return TiLyVersion(
       int.parse(match[1]!),
@@ -77,7 +77,7 @@ class TiLyUpdateFeed {
         0) {
       return null;
     }
-    final name = 'TiLy-Android-$version.apk';
+    final name = 'All-in-one-Android-$version.apk';
     final expected = Uri.https(
       'github.com',
       '/$_githubRepo/releases/download/$tag/$name',
@@ -127,7 +127,7 @@ class TiLyUpdateFeed {
 
   Map<String, dynamic> _read(http.Response response) {
     if (response.statusCode != 200) {
-      throw const FormatException('Chưa kiểm tra được phiên bản TiLy.');
+      throw const FormatException('Chưa kiểm tra được phiên bản All in one.');
     }
     return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }

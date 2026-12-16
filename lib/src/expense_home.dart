@@ -73,6 +73,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   late _Page _page;
   _View _view = _View.all;
   ExpenseBook? _book;
+  bool get _personalBook => widget.account?.user.isGuest == true;
   bool _loading = true;
   bool _failed = false;
   bool _mutating = false;
@@ -163,6 +164,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             expense: expense,
             initialDate: _page == _Page.calendar ? _day : null,
             initialBook: _book ?? ExpenseBook.bumiti,
+            personalBook: _personalBook,
             categories: _categories,
             onSave: widget.store.save,
           ),
@@ -241,7 +243,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           ListTile(
             leading: const Icon(Icons.account_balance_wallet_outlined),
             title: const Text(
-              'TiLy',
+              'All in one',
               style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
             ),
             subtitle: Text(widget.account?.user.name ?? 'Sổ trên thiết bị'),
@@ -265,7 +267,15 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          for (final book in [null, ...ExpenseBook.values])
+          if (_personalBook)
+            const ListTile(
+              leading: Icon(Icons.person_outline),
+              title: Text('Sổ cá nhân'),
+            ),
+          for (final book
+              in _personalBook
+                  ? <ExpenseBook?>[]
+                  : [null, ...ExpenseBook.values])
             ListTile(
               selected: book == _book,
               leading: Icon(
@@ -349,7 +359,9 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             _MonthSummary(
               month: _month,
               expenses: monthly,
-              showShared: widget.preferences?.showSharedTotal ?? true,
+              showShared:
+                  !_personalBook &&
+                  (widget.preferences?.showSharedTotal ?? true),
               onPrevious: _month.year == 2000 && _month.month == 1
                   ? null
                   : () => _stepMonth(-1),
@@ -359,22 +371,25 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               onChoose: _pickMonth,
             ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final book in [null, ...ExpenseBook.values])
-                ChoiceChip(
-                  label: Text(book?.label ?? 'Tất cả sổ'),
-                  selected: _book == book,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _book = book),
-                ),
-            ],
-          ),
+          if (!_personalBook)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final book in [null, ...ExpenseBook.values])
+                  ChoiceChip(
+                    label: Text(book?.label ?? 'Tất cả sổ'),
+                    selected: _book == book,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _book = book),
+                  ),
+              ],
+            ),
           const SizedBox(height: 12),
           Text(
             calendar
                 ? '${weekdayLabel(_day)} · ${dateLabel(_day)}'
+                : _personalBook
+                ? 'Sổ cá nhân'
                 : 'Khoản chi',
             style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w800),
@@ -382,14 +397,15 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           if (calendar)
             Text('${current.length} khoản · ${vnd(dayTotals[_day] ?? 0)}'),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              _filter('Tất cả', _View.all),
-              _filter('Chi chung', _View.shared),
-              _filter('Chi riêng', _View.personal),
-            ],
-          ),
+          if (!_personalBook)
+            Wrap(
+              spacing: 8,
+              children: [
+                _filter('Tất cả', _View.all),
+                _filter('Chi chung', _View.shared),
+                _filter('Chi riêng', _View.personal),
+              ],
+            ),
           const SizedBox(height: 10),
           if (visible.isEmpty)
             _EmptyState(
@@ -412,6 +428,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               _ExpenseTile(
                 expense: expense,
                 category: _labelFor(expense.category),
+                personalBook: _personalBook,
                 onEdit: canWrite ? () => _openForm(expense) : null,
                 onRemove: canWrite
                     ? () => _confirmRemove(expense: expense)
@@ -463,7 +480,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
       drawer: _drawer(),
       appBar: AppBar(
         title: Text(
-          _page == _Page.expenses ? 'TiLy' : _page.label,
+          _page == _Page.expenses ? 'All in one' : _page.label,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
@@ -494,7 +511,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             ),
           if (!isSettings && widget.account != null)
             IconButton(
-              tooltip: 'Tải lại sổ gia đình',
+              tooltip: 'Tải lại sổ chi tiêu',
               onPressed: canWrite ? () => _reload() : null,
               icon: const Icon(Icons.refresh),
             ),
@@ -675,12 +692,14 @@ class _ExpenseTile extends StatelessWidget {
   const _ExpenseTile({
     required this.expense,
     required this.category,
+    required this.personalBook,
     required this.onEdit,
     required this.onRemove,
   });
 
   final Expense expense;
   final ExpenseCategory category;
+  final bool personalBook;
   final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
@@ -723,7 +742,9 @@ class _ExpenseTile extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            '${category.label} · ${expense.book.label}',
+                            personalBook
+                                ? category.label
+                                : '${category.label} · ${expense.book.label}',
                             style: TextStyle(
                               fontSize: 12,
                               color: colors.onSurfaceVariant,

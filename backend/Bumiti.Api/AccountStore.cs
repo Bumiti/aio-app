@@ -6,7 +6,11 @@ using Microsoft.AspNetCore.Identity;
 using Npgsql;
 
 internal record Account(Guid Id, string Username, string Role, bool Active,
-    string DisplayName, string Email, string Bio);
+    string DisplayName, string Email, string Bio)
+{
+    internal bool IsGuest => Role == "guest";
+    internal Guid? GuestId => IsGuest ? Id : null;
+}
 internal record ProfileChange(string? DisplayName, string? Email, string? Bio)
 {
     public ProfileChange Clean()
@@ -34,7 +38,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
 
     public static bool ValidUsername(string? value) => value is not null && UsernameRule.IsMatch(value);
     public static bool ValidPassword(string? value) => value is { Length: >= 12 and <= 128 };
-    public static bool ValidRole(string? value) => value is "admin" or "member";
+    public static bool ValidRole(string? value) => value is "admin" or "member" or "guest";
 
     public async Task Initialize(string? bumitPassword = null, string? lylyPassword = null, string? adminPassword = null)
     {
@@ -47,12 +51,26 @@ internal sealed class AccountStore(NpgsqlDataSource db)
                 username varchar(32) NOT NULL,
                 normalized_username varchar(32) NOT NULL UNIQUE,
                 password_hash text NOT NULL,
-                role text NOT NULL CHECK (role IN ('admin','member')),
+                role text NOT NULL,
                 active boolean NOT NULL DEFAULT true
             );
             ALTER TABLE tily_users ADD COLUMN IF NOT EXISTS display_name varchar(60) NOT NULL DEFAULT '';
             ALTER TABLE tily_users ADD COLUMN IF NOT EXISTS email varchar(120) NOT NULL DEFAULT '';
             ALTER TABLE tily_users ADD COLUMN IF NOT EXISTS bio varchar(240) NOT NULL DEFAULT '';
+            ALTER TABLE tily_users ADD COLUMN IF NOT EXISTS guest_enabled boolean NOT NULL DEFAULT false;
+            ALTER TABLE tily_users DROP CONSTRAINT IF EXISTS tily_users_role_check;
+            DO $migration$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conrelid = 'tily_users'::regclass
+                        AND conname = 'tily_users_role_access_check'
+                ) THEN
+                    -- Legacy builds only recognize active. Guests stay disabled on those builds.
+                    ALTER TABLE tily_users ADD CONSTRAINT tily_users_role_access_check
+                        CHECK (role IN ('admin','member','guest') AND (role <> 'guest' OR NOT active));
+                END IF;
+            END
+            $migration$;
             UPDATE tily_users SET username='Bumiti',normalized_username='BUMITI'
             WHERE normalized_username='BUMIT' AND NOT EXISTS (
                 SELECT 1 FROM tily_users WHERE normalized_username='BUMITI'
@@ -89,7 +107,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
         Account? user = null;
         var hash = DummyHash;
         await using (var select = new NpgsqlCommand("""
-            SELECT id,username,role,active,display_name,email,bio,password_hash FROM tily_users
+            SELECT id,username,role,CASE WHEN role='guest' THEN guest_enabled ELSE active END,display_name,email,bio,password_hash FROM tily_users
             WHERE normalized_username=@username OR (@username='BUMIT' AND normalized_username='BUMITI')
             ORDER BY (normalized_username=@username) DESC LIMIT 1 FOR SHARE
             """, connection, tx))
@@ -121,9 +139,11 @@ internal sealed class AccountStore(NpgsqlDataSource db)
     {
         if (token is not { Length: 64 }) return null;
         await using var query = db.CreateCommand("""
-            SELECT u.id,u.username,u.role,u.active,u.display_name,u.email,u.bio FROM tily_sessions s
-            JOIN tily_users u ON u.id=s.user_id
-            WHERE s.token_hash=@token AND s.expires_at>now() AND u.active
+            SELECT u.id,u.username,u.role,CASE WHEN u.role='guest' THEN u.guest_enabled ELSE u.active END,
+                u.display_name,u.email,u.bio
+            FROM tily_sessions s JOIN tily_users u ON u.id=s.user_id
+            WHERE s.token_hash=@token AND s.expires_at>now()
+                AND CASE WHEN u.role='guest' THEN u.guest_enabled ELSE u.active END
             """);
         query.Parameters.AddWithValue("token", HashToken(token));
         await using var reader = await query.ExecuteReaderAsync(ct);
@@ -133,8 +153,10 @@ internal sealed class AccountStore(NpgsqlDataSource db)
     public async Task<Account?> SaveProfile(Guid id, ProfileChange profile, CancellationToken ct)
     {
         await using var update = db.CreateCommand("""
-            UPDATE tily_users SET display_name=@name,email=@email,bio=@bio WHERE id=@id AND active
-            RETURNING id,username,role,active,display_name,email,bio
+            UPDATE tily_users SET display_name=@name,email=@email,bio=@bio
+            WHERE id=@id AND CASE WHEN role='guest' THEN guest_enabled ELSE active END
+            RETURNING id,username,role,CASE WHEN role='guest' THEN guest_enabled ELSE active END,
+                display_name,email,bio
             """);
         update.Parameters.AddWithValue("id", id);
         update.Parameters.AddWithValue("name", profile.DisplayName!);
@@ -146,7 +168,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
 
     public async Task<bool> VerifyPassword(Guid id, string password, CancellationToken ct)
     {
-        await using var query = db.CreateCommand("SELECT password_hash FROM tily_users WHERE id=@id AND active");
+        await using var query = db.CreateCommand("SELECT password_hash FROM tily_users WHERE id=@id AND CASE WHEN role='guest' THEN guest_enabled ELSE active END");
         query.Parameters.AddWithValue("id", id);
         var hash = await query.ExecuteScalarAsync(ct) as string;
         return hash is not null &&
@@ -163,7 +185,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
 
     public async Task<List<Account>> List(CancellationToken ct)
     {
-        await using var query = db.CreateCommand("SELECT id,username,role,active,display_name,email,bio FROM tily_users ORDER BY normalized_username");
+        await using var query = db.CreateCommand("SELECT id,username,role,CASE WHEN role='guest' THEN guest_enabled ELSE active END,display_name,email,bio FROM tily_users ORDER BY normalized_username");
         await using var reader = await query.ExecuteReaderAsync(ct);
         var users = new List<Account>();
         while (await reader.ReadAsync(ct)) users.Add(Read(reader));
@@ -192,7 +214,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
         await using var lockCommand = new NpgsqlCommand("SELECT pg_advisory_xact_lock(452030151)", connection, tx);
         await lockCommand.ExecuteNonQueryAsync(ct);
         await using var command = new NpgsqlCommand("""
-            UPDATE tily_users u SET role=@role,active=@active
+            UPDATE tily_users u SET role=@role,active=(@role<>'guest' AND @active),guest_enabled=(@role='guest' AND @active)
             WHERE u.id=@id AND u.id<>@actor AND EXISTS (
                 SELECT 1 FROM tily_users WHERE id=@actor AND active AND role='admin'
             )
@@ -202,7 +224,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("actor", actorId);
         var changed = await command.ExecuteNonQueryAsync(ct) == 1;
-        if (changed && !change.Active) await Revoke(connection, tx, id, ct);
+        if (changed) await Revoke(connection, tx, id, ct);
         await tx.CommitAsync(ct);
         return changed;
     }
@@ -214,7 +236,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
         if (currentPassword is not null)
         {
             await using var check = new NpgsqlCommand(
-                "SELECT password_hash FROM tily_users WHERE id=@id AND active FOR UPDATE", connection, tx);
+                "SELECT password_hash FROM tily_users WHERE id=@id AND CASE WHEN role='guest' THEN guest_enabled ELSE active END FOR UPDATE", connection, tx);
             check.Parameters.AddWithValue("id", id);
             var current = await check.ExecuteScalarAsync(ct) as string;
             if (current is null || Hasher.VerifyHashedPassword("", current, currentPassword) == PasswordVerificationResult.Failed)
@@ -238,8 +260,8 @@ internal sealed class AccountStore(NpgsqlDataSource db)
     }
 
     private const string InsertSql = """
-        INSERT INTO tily_users(id, username, normalized_username, password_hash, role)
-        VALUES (@id,@username,@normalized,@hash,@role)
+        INSERT INTO tily_users(id, username, normalized_username, password_hash, role, active, guest_enabled)
+        VALUES (@id,@username,@normalized,@hash,@role,@role<>'guest',@role='guest')
         """;
 
     private static void AddAccountParameters(NpgsqlCommand command, string username, string password, string role)

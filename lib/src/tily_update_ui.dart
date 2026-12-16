@@ -84,7 +84,7 @@ class _TiLyUpdateGateState extends State<TiLyUpdateGate>
           _offer(release);
         }
       } else if (manual) {
-        _message('TiLy $installed đang là bản mới nhất.');
+        _message('All in one $installed đang là bản mới nhất.');
       }
     } catch (_) {
       if (manual && mounted) {
@@ -105,7 +105,7 @@ class _TiLyUpdateGateState extends State<TiLyUpdateGate>
       ..showMaterialBanner(
         MaterialBanner(
           leading: const Icon(Icons.system_update_outlined),
-          content: Text('TiLy ${release.version} đã sẵn sàng.'),
+          content: Text('All in one ${release.version} đã sẵn sàng.'),
           actions: [
             TextButton(
               onPressed: messenger.hideCurrentMaterialBanner,
@@ -118,7 +118,7 @@ class _TiLyUpdateGateState extends State<TiLyUpdateGate>
                   final agreed = await showDialog<bool>(
                     context: context,
                     builder: (dialog) => AlertDialog(
-                      title: const Text('Tải lại TiLy?'),
+                      title: const Text('Tải lại All in one?'),
                       content: const Text(
                         'Lưu thay đổi đang nhập trước khi tải lại trang.',
                       ),
@@ -252,14 +252,14 @@ class _AndroidUpdateDialogState extends State<_AndroidUpdateDialog> {
     canPop: !_busy,
     child: AlertDialog(
       scrollable: true,
-      title: Text('Cập nhật TiLy ${widget.release.version}'),
+      title: Text('Cập nhật All in one ${widget.release.version}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_needsPermission)
             const Text(
-              'Bật quyền cài ứng dụng cho TiLy trong Cài đặt Android, rồi quay lại bấm Tiếp tục cài.',
+              'Bật quyền cài ứng dụng cho All in one trong Cài đặt Android, rồi quay lại bấm Tiếp tục cài.',
             )
           else
             Text(

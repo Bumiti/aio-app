@@ -32,7 +32,7 @@ class BumitiApp extends StatelessWidget {
       builder: (context, _) {
         final accent = settings?.accent ?? tilyDefaultAccent;
         return MaterialApp(
-          title: 'TiLy',
+          title: 'All in one',
           debugShowCheckedModeBanner: false,
           locale: const Locale('vi', 'VN'),
           supportedLocales: const [Locale('vi', 'VN')],

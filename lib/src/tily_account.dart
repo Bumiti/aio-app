@@ -35,6 +35,12 @@ class TiLyUser {
   final String bio;
   String get name => displayName.isEmpty ? username : displayName;
   bool get isAdmin => role == 'admin';
+  bool get isGuest => role == 'guest';
+  String get roleLabel => switch (role) {
+    'admin' => 'Quản trị viên',
+    'guest' => 'Khách (Guest)',
+    _ => 'Thành viên gia đình',
+  };
 
   Map<String, dynamic> toJson() => {
     'id': id,

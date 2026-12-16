@@ -144,7 +144,7 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Chưa kiểm tra được phiên TiLy.'),
+              const Text('Chưa kiểm tra được phiên All in one.'),
               TextButton(onPressed: _restore, child: const Text('Thử lại')),
               TextButton(
                 onPressed: () async {
@@ -171,7 +171,7 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
       );
     }
     return ExpenseHome(
-      key: ValueKey(session.user.id),
+      key: ValueKey((session.user.id, session.user.role)),
       store: _store!,
       preferences: widget.preferences,
       account: session,

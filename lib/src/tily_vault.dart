@@ -102,7 +102,7 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
       if (mounted && generation == _lockGeneration) {
         setState(
           () => _error = error.status == 403
-              ? 'Mật khẩu TiLy chưa đúng.'
+              ? 'Mật khẩu All in one chưa đúng.'
               : 'Chưa xác thực được. Bạn thử lại nhé.',
         );
       }
@@ -210,7 +210,9 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
             padding: const EdgeInsets.all(20),
             children: [
               if (entries == null) ...[
-                const Text('Nhập mật khẩu TiLy để mở kho trên thiết bị này.'),
+                const Text(
+                  'Nhập mật khẩu All in one để mở kho trên thiết bị này.',
+                ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _password,
@@ -219,7 +221,9 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
                   autocorrect: false,
                   enableSuggestions: false,
                   onSubmitted: (_) => _unlock(),
-                  decoration: const InputDecoration(labelText: 'Mật khẩu TiLy'),
+                  decoration: const InputDecoration(
+                    labelText: 'Mật khẩu All in one',
+                  ),
                 ),
                 if (_error != null) Text(_error!),
                 const SizedBox(height: 12),

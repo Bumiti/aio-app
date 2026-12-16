@@ -46,7 +46,7 @@ class TiLyFileStore {
       if (await FileSystemEntity.type(current, followLinks: false) ==
           FileSystemEntityType.link) {
         throw const FormatException(
-          'TiLy chỉ mở tệp trong thư mục của ứng dụng.',
+          'All in one chỉ mở tệp trong thư mục của ứng dụng.',
         );
       }
     }

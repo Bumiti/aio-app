@@ -26,6 +26,18 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
                 color varchar(6) NOT NULL,
                 archived boolean NOT NULL DEFAULT false
             );
+            CREATE TABLE IF NOT EXISTS aio_guest_expenses (
+                LIKE expenses INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
+                guest_id uuid NOT NULL,
+                PRIMARY KEY (guest_id,id)
+            );
+            CREATE TABLE IF NOT EXISTS aio_guest_categories (
+                LIKE tily_categories INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
+                guest_id uuid NOT NULL,
+                PRIMARY KEY (guest_id,key)
+            );
+            CREATE INDEX IF NOT EXISTS aio_guest_expenses_date
+                ON aio_guest_expenses(guest_id,date DESC,updated_at DESC,id) WHERE deleted_at IS NULL;
             CREATE INDEX IF NOT EXISTS expenses_active_date
                 ON expenses (date DESC, updated_at DESC, id) WHERE deleted_at IS NULL;
             """, connection, transaction);
@@ -33,11 +45,11 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         await transaction.CommitAsync(ct);
     }
 
-    public async Task<List<Expense>> List(DateOnly? from, DateOnly? to, CancellationToken ct)
+    public async Task<List<Expense>> List(Guid? guestId, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
-        await using var command = db.CreateCommand("""
+        await using var command = ScopedCommand(guestId, """
             SELECT id, date, title, amount_vnd, category, book, shared, note
-            FROM expenses WHERE deleted_at IS NULL
+            FROM {expenses} WHERE {scope} AND deleted_at IS NULL
             AND date BETWEEN @from AND @to
             ORDER BY date DESC, updated_at DESC, id
             """);
@@ -53,9 +65,9 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         return expenses;
     }
 
-    public async Task<List<CategoryLabel>> Categories(CancellationToken ct)
+    public async Task<List<CategoryLabel>> Categories(Guid? guestId, CancellationToken ct)
     {
-        await using var command = db.CreateCommand("SELECT key,label,color,archived FROM tily_categories ORDER BY label,key");
+        await using var command = ScopedCommand(guestId, "SELECT key,label,color,archived FROM {categories} WHERE {scope} ORDER BY label,key");
         await using var reader = await command.ExecuteReaderAsync(ct);
         var labels = new List<CategoryLabel>();
         while (await reader.ReadAsync(ct))
@@ -63,11 +75,11 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         return labels;
     }
 
-    public async Task SaveCategory(CategoryLabel category, CancellationToken ct)
+    public async Task SaveCategory(Guid? guestId, CategoryLabel category, CancellationToken ct)
     {
-        await using var command = db.CreateCommand("""
-            INSERT INTO tily_categories(key,label,color,archived) VALUES(@key,@label,@color,@archived)
-            ON CONFLICT(key) DO UPDATE SET label=excluded.label,color=excluded.color,archived=excluded.archived
+        await using var command = ScopedCommand(guestId, """
+            INSERT INTO {categories}({ownerColumn}key,label,color,archived) VALUES({ownerValue}@key,@label,@color,@archived)
+            ON CONFLICT({ownerColumn}key) DO UPDATE SET label=excluded.label,color=excluded.color,archived=excluded.archived
             """);
         command.Parameters.AddWithValue("key",category.Key);
         command.Parameters.AddWithValue("label",category.Label);
@@ -76,38 +88,38 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task<bool> HasCategory(string key, CancellationToken ct)
+    public async Task<bool> HasCategory(Guid? guestId, string key, CancellationToken ct)
     {
         if (!Expense.IsCustom(key)) return true;
-        await using var command = db.CreateCommand("SELECT EXISTS(SELECT 1 FROM tily_categories WHERE key=@key)");
+        await using var command = ScopedCommand(guestId, "SELECT EXISTS(SELECT 1 FROM {categories} WHERE {scope} AND key=@key)");
         command.Parameters.AddWithValue("key",key);
         return await command.ExecuteScalarAsync(ct) is true;
     }
 
     private const string AddSql = """
-        INSERT INTO expenses (id, date, title, amount_vnd, category, book, shared, note)
-        VALUES (@id, @date, @title, @amount, @category, @book, @shared, @note)
-        ON CONFLICT (id) DO NOTHING
+        INSERT INTO {expenses} ({ownerColumn}id, date, title, amount_vnd, category, book, shared, note)
+        VALUES ({ownerValue}@id, @date, @title, @amount, @category, @book, @shared, @note)
+        ON CONFLICT ({ownerColumn}id) DO NOTHING
         """;
 
     private const string ChangeSql = """
-        UPDATE expenses SET date=@date, title=@title, amount_vnd=@amount,
+        UPDATE {expenses} SET date=@date, title=@title, amount_vnd=@amount,
             category=CASE WHEN @preserve_custom AND left(category,7)='custom_' THEN category ELSE @category END,
             book=@book, shared=@shared, note=@note, updated_at=now()
-        WHERE id=@id AND deleted_at IS NULL
+        WHERE {scope} AND id=@id AND deleted_at IS NULL
         """;
 
-    public async Task<bool> Save(Expense expense, bool adding, CancellationToken ct, bool preserveCustom = false)
+    public async Task<bool> Save(Guid? guestId, Expense expense, bool adding, CancellationToken ct, bool preserveCustom = false)
     {
-        await using var command = db.CreateCommand(adding ? AddSql : ChangeSql);
+        await using var command = ScopedCommand(guestId, adding ? AddSql : ChangeSql);
         AddParameters(command, expense);
         if (!adding) command.Parameters.AddWithValue("preserve_custom", preserveCustom);
         if (await command.ExecuteNonQueryAsync(ct) > 0) return true;
         if (!adding) return false;
 
         // Recognize a retry without overwriting an edit or restoring a deleted row.
-        await using var retry = db.CreateCommand("""
-            SELECT EXISTS (SELECT 1 FROM expenses WHERE id=@id AND deleted_at IS NULL
+        await using var retry = ScopedCommand(guestId, """
+            SELECT EXISTS (SELECT 1 FROM {expenses} WHERE {scope} AND id=@id AND deleted_at IS NULL
                 AND date=@date AND title=@title AND amount_vnd=@amount AND category=@category
                 AND book=@book AND shared=@shared AND note=@note)
             """);
@@ -115,10 +127,10 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         return await retry.ExecuteScalarAsync(ct) is true;
     }
 
-    public async Task Remove(Guid id, CancellationToken ct)
+    public async Task Remove(Guid? guestId, Guid id, CancellationToken ct)
     {
-        await using var command = db.CreateCommand(
-            "UPDATE expenses SET deleted_at=now() WHERE id=@id AND deleted_at IS NULL");
+        await using var command = ScopedCommand(guestId,
+            "UPDATE {expenses} SET deleted_at=now() WHERE {scope} AND id=@id AND deleted_at IS NULL");
         command.Parameters.AddWithValue("id", id);
         await command.ExecuteNonQueryAsync(ct);
     }
@@ -130,12 +142,30 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         var count = 0;
         foreach (var expense in expenses)
         {
-            await using var command = new NpgsqlCommand(AddSql, connection, transaction);
+            await using var command = new NpgsqlCommand(WorkspaceSql(null, AddSql), connection, transaction);
             AddParameters(command, expense);
             count += await command.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
         return count;
+    }
+
+    private NpgsqlCommand ScopedCommand(Guid? guestId, string sql)
+    {
+        var command = db.CreateCommand(WorkspaceSql(guestId, sql));
+        if (guestId is Guid id) command.Parameters.AddWithValue("guest", id);
+        return command;
+    }
+
+    private static string WorkspaceSql(Guid? guestId, string sql)
+    {
+        // User input never supplies table names or predicates.
+        var guest = guestId.HasValue;
+        return sql.Replace("{expenses}", guest ? "aio_guest_expenses" : "expenses")
+            .Replace("{categories}", guest ? "aio_guest_categories" : "tily_categories")
+            .Replace("{scope}", guest ? "guest_id=@guest" : "TRUE")
+            .Replace("{ownerColumn}", guest ? "guest_id," : "")
+            .Replace("{ownerValue}", guest ? "@guest," : "");
     }
 
     private static void AddParameters(NpgsqlCommand command, Expense expense)

@@ -10,7 +10,7 @@ Future<TiLyVersion> runningVersion() async {
   const current = String.fromEnvironment('TILY_BUILD_VERSION');
   final parts = current.split('+');
   if (parts.length != 2) {
-    throw const FormatException('Thiếu phiên bản bản dựng TiLy.');
+    throw const FormatException('Thiếu phiên bản bản dựng All in one.');
   }
   return TiLyVersion.parse(parts[0], build: int.parse(parts[1]));
 }

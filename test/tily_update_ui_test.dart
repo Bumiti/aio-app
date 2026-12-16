@@ -30,11 +30,11 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(checks, 1);
-          expect(find.text('TiLy 1.3.2 đã sẵn sàng.'), findsOneWidget);
+          expect(find.text('All in one 1.3.2 đã sẵn sàng.'), findsOneWidget);
 
           await tester.tap(find.text('Để sau'));
           await tester.pumpAndSettle();
-          expect(find.text('TiLy 1.3.2 đã sẵn sàng.'), findsNothing);
+          expect(find.text('All in one 1.3.2 đã sẵn sàng.'), findsNothing);
 
           await tester.tap(find.text('Kiểm tra cập nhật'));
           await tester.pumpAndSettle();
@@ -53,11 +53,11 @@ void main() {
               'prerelease': false,
               'assets': [
                 {
-                  'name': 'TiLy-Android-1.3.2.apk',
+                  'name': 'All-in-one-Android-1.3.2.apk',
                   'state': 'uploaded',
                   'size': 58000000,
                   'digest': 'sha256:${'a' * 64}',
-                  'browser_download_url': 'https://github.com/Bumiti/aio-app/releases/download/v1.3.2/TiLy-Android-1.3.2.apk',
+                  'browser_download_url': 'https://github.com/Bumiti/aio-app/releases/download/v1.3.2/All-in-one-Android-1.3.2.apk',
                 },
               ],
             }),

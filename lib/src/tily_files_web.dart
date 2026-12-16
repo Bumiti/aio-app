@@ -13,7 +13,7 @@ class TiLyFiles extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(20),
         child: Text(
-          'Mở ứng dụng TiLy trên điện thoại để dùng thư mục tệp và ảnh trên thiết bị.',
+          'Mở ứng dụng All in one trên điện thoại để dùng thư mục tệp và ảnh trên thiết bị.',
         ),
       ),
     ),

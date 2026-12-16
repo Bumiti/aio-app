@@ -26,7 +26,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "copy" -> {
                         val text = call.arguments as String
-                        val clip = ClipData.newPlainText("TiLy", text)
+                        val clip = ClipData.newPlainText("All in one", text)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                             clip.description.extras = PersistableBundle().apply {
                                 putBoolean("android.content.extra.IS_SENSITIVE", true)

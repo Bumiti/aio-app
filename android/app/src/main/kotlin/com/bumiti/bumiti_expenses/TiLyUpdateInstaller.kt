@@ -17,7 +17,7 @@ class TiLyUpdateProvider : FileProvider()
 internal class TiLyUpdateInstaller(private val activity: Activity) {
     private val manager = activity.packageManager
     private val packageName = activity.packageName
-    private val updateFile = File(activity.cacheDir, "tily-updates/TiLy-update.apk")
+    private val updateFile = File(activity.cacheDir, "tily-updates/all-in-one-update.apk")
 
     @Suppress("DEPRECATION")
     private val signatureFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

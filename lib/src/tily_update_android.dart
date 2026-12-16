@@ -34,8 +34,8 @@ Future<void> downloadUpdate(
     paths.join((await getTemporaryDirectory()).path, 'tily-updates'),
   );
   await directory.create(recursive: true);
-  final target = File(paths.join(directory.path, 'TiLy-update.apk'));
-  final staged = File(paths.join(directory.path, 'TiLy-update.part'));
+  final target = File(paths.join(directory.path, 'all-in-one-update.apk'));
+  final staged = File(paths.join(directory.path, 'all-in-one-update.part'));
   final client = http.Client();
   try {
     final response = await _fetch(client, release.apk!);
@@ -103,5 +103,5 @@ Future<http.StreamedResponse> _fetch(http.Client client, Uri source) async {
     await response.stream.drain<void>().timeout(const Duration(seconds: 10));
     url = next;
   }
-  throw const FormatException('Máy chủ chưa trả về bản cập nhật TiLy.');
+  throw const FormatException('Máy chủ chưa trả về bản cập nhật All in one.');
 }

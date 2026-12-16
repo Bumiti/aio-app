@@ -69,9 +69,7 @@ class ExpenseSettings extends StatelessWidget {
               child: Text(member.user.name.characters.first.toUpperCase()),
             ),
             title: Text(member.user.name),
-            subtitle: Text(
-              member.user.isAdmin ? 'Quản trị viên' : 'Thành viên',
-            ),
+            subtitle: Text(member.user.roleLabel),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _open(
               context,
@@ -96,7 +94,7 @@ class ExpenseSettings extends StatelessWidget {
             leading: const Icon(Icons.password_outlined),
             title: const Text('Kho mật khẩu'),
             subtitle: kIsWeb
-                ? const Text('Mở TiLy trên điện thoại để dùng kho')
+                ? const Text('Mở All in one trên điện thoại để dùng kho')
                 : null,
             onTap: kIsWeb
                 ? null
@@ -164,14 +162,17 @@ class ExpenseSettings extends StatelessWidget {
               : (value) =>
                     _change(context, () => settings.setOpenCalendar(value)),
         ),
-        SwitchListTile(
-          title: const Text('Hiện tổng chi chung'),
-          value: settings?.showSharedTotal ?? true,
-          onChanged: settings == null
-              ? null
-              : (value) =>
-                    _change(context, () => settings.setShowSharedTotal(value)),
-        ),
+        if (member?.user.isGuest != true)
+          SwitchListTile(
+            title: const Text('Hiện tổng chi chung'),
+            value: settings?.showSharedTotal ?? true,
+            onChanged: settings == null
+                ? null
+                : (value) => _change(
+                    context,
+                    () => settings.setShowSharedTotal(value),
+                  ),
+          ),
         if (member != null) ...[
           const Divider(),
           Text('Tài khoản', style: heading),

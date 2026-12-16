@@ -46,7 +46,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'wrong');
       await tester.tap(find.text('Mở khóa'));
       await tester.pumpAndSettle();
-      expect(find.text('Mật khẩu TiLy chưa đúng.'), findsOneWidget);
+      expect(find.text('Mật khẩu All in one chưa đúng.'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'test-unlock');
       await tester.tap(find.text('Mở khóa'));
