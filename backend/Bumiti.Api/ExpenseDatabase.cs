@@ -20,6 +20,12 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
                 updated_at timestamptz NOT NULL DEFAULT now(),
                 deleted_at timestamptz
             );
+            CREATE TABLE IF NOT EXISTS tily_categories (
+                key varchar(43) PRIMARY KEY,
+                label varchar(40) NOT NULL,
+                color varchar(6) NOT NULL,
+                archived boolean NOT NULL DEFAULT false
+            );
             CREATE INDEX IF NOT EXISTS expenses_active_date
                 ON expenses (date DESC, updated_at DESC, id) WHERE deleted_at IS NULL;
             """, connection, transaction);
@@ -47,6 +53,37 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         return expenses;
     }
 
+    public async Task<List<CategoryLabel>> Categories(CancellationToken ct)
+    {
+        await using var command = db.CreateCommand("SELECT key,label,color,archived FROM tily_categories ORDER BY label,key");
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var labels = new List<CategoryLabel>();
+        while (await reader.ReadAsync(ct))
+            labels.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetBoolean(3)));
+        return labels;
+    }
+
+    public async Task SaveCategory(CategoryLabel category, CancellationToken ct)
+    {
+        await using var command = db.CreateCommand("""
+            INSERT INTO tily_categories(key,label,color,archived) VALUES(@key,@label,@color,@archived)
+            ON CONFLICT(key) DO UPDATE SET label=excluded.label,color=excluded.color,archived=excluded.archived
+            """);
+        command.Parameters.AddWithValue("key",category.Key);
+        command.Parameters.AddWithValue("label",category.Label);
+        command.Parameters.AddWithValue("color",category.Color);
+        command.Parameters.AddWithValue("archived",category.Archived);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<bool> HasCategory(string key, CancellationToken ct)
+    {
+        if (!Expense.IsCustom(key)) return true;
+        await using var command = db.CreateCommand("SELECT EXISTS(SELECT 1 FROM tily_categories WHERE key=@key)");
+        command.Parameters.AddWithValue("key",key);
+        return await command.ExecuteScalarAsync(ct) is true;
+    }
+
     private const string AddSql = """
         INSERT INTO expenses (id, date, title, amount_vnd, category, book, shared, note)
         VALUES (@id, @date, @title, @amount, @category, @book, @shared, @note)
@@ -54,15 +91,17 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         """;
 
     private const string ChangeSql = """
-        UPDATE expenses SET date=@date, title=@title, amount_vnd=@amount, category=@category,
+        UPDATE expenses SET date=@date, title=@title, amount_vnd=@amount,
+            category=CASE WHEN @preserve_custom AND left(category,7)='custom_' THEN category ELSE @category END,
             book=@book, shared=@shared, note=@note, updated_at=now()
         WHERE id=@id AND deleted_at IS NULL
         """;
 
-    public async Task<bool> Save(Expense expense, bool adding, CancellationToken ct)
+    public async Task<bool> Save(Expense expense, bool adding, CancellationToken ct, bool preserveCustom = false)
     {
         await using var command = db.CreateCommand(adding ? AddSql : ChangeSql);
         AddParameters(command, expense);
+        if (!adding) command.Parameters.AddWithValue("preserve_custom", preserveCustom);
         if (await command.ExecuteNonQueryAsync(ct) > 0) return true;
         if (!adding) return false;
 

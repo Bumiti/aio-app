@@ -26,14 +26,16 @@ class ExpenseHome extends StatefulWidget {
     required this.store,
     this.preview = false,
     this.preferences,
-    this.onWebSignOut,
+    this.onSignOut,
+    this.onProfileSaved,
     this.account,
   });
 
   final ExpenseStore store;
   final bool preview;
   final AppPreferences? preferences;
-  final Future<void> Function()? onWebSignOut;
+  final Future<void> Function()? onSignOut;
+  final ValueChanged<TiLyUser>? onProfileSaved;
   final TiLySession? account;
 
   @override
@@ -42,6 +44,30 @@ class ExpenseHome extends StatefulWidget {
 
 class _ExpenseHomeState extends State<ExpenseHome> {
   List<Expense> _expenses = [];
+  List<ExpenseCategory> _categories = ExpenseCategory.values;
+  ExpenseCategory? _category;
+
+  ExpenseCategory _labelFor(ExpenseCategory category) => _categories.firstWhere(
+    (item) => item == category,
+    orElse: () => category,
+  );
+
+  Future<void> _reloadCategories() async {
+    final account = widget.account;
+    if (account == null) return;
+    try {
+      final changes = await account.client.categories();
+      if (mounted) _setCategories(ExpenseCategory.merge(changes));
+    } catch (_) {
+      // Core expenses are still readable when the catalogue request fails.
+    }
+  }
+
+  void _setCategories(List<ExpenseCategory> categories) => setState(() {
+    _categories = categories;
+    if (_category != null && !categories.contains(_category)) _category = null;
+  });
+
   late DateTime _month;
   late DateTime _day;
   late _Page _page;
@@ -66,8 +92,10 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   Future<void> _reload({DateTime? selectedDate}) async {
     if (_refreshing) return;
     _refreshing = true;
+    final catalog = _reloadCategories();
     try {
       final expenses = await widget.store.load();
+      await catalog;
       // Keep server order for same-day entries. Local entries use newest ID first.
       final byDate = <DateTime, List<Expense>>{};
       for (final item in expenses) {
@@ -135,6 +163,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             expense: expense,
             initialDate: _page == _Page.calendar ? _day : null,
             initialBook: _book ?? ExpenseBook.bumiti,
+            categories: _categories,
             onSave: widget.store.save,
           ),
         ),
@@ -215,12 +244,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               'TiLy',
               style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
             ),
-            subtitle: Text(
-              widget.preferences?.connection == null &&
-                      widget.onWebSignOut == null
-                  ? 'Sổ trên thiết bị'
-                  : 'Sổ gia đình',
-            ),
+            subtitle: Text(widget.account?.user.name ?? 'Sổ trên thiết bị'),
           ),
           const Divider(),
           for (final page in _Page.values)
@@ -286,11 +310,13 @@ class _ExpenseHomeState extends State<ExpenseHome> {
         : monthly;
     final visible = current
         .where(
-          (e) => switch (_view) {
-            _View.all => true,
-            _View.shared => e.shared,
-            _View.personal => !e.shared,
-          },
+          (e) =>
+              (_category == null || e.category == _category) &&
+              (switch (_view) {
+                _View.all => true,
+                _View.shared => e.shared,
+                _View.personal => !e.shared,
+              }),
         )
         .toList();
     final byDate = <DateTime, List<Expense>>{};
@@ -376,15 +402,16 @@ class _ExpenseHomeState extends State<ExpenseHome> {
                 padding: const EdgeInsets.only(top: 12, bottom: 8),
                 child: Text(
                   '${weekdayLabel(day.key)} · ${dateLabel(day.key)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: Color(0xff4c635a),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
             for (final expense in day.value)
               _ExpenseTile(
                 expense: expense,
+                category: _labelFor(expense.category),
                 onEdit: canWrite ? () => _openForm(expense) : null,
                 onRemove: canWrite
                     ? () => _confirmRemove(expense: expense)
@@ -404,7 +431,10 @@ class _ExpenseHomeState extends State<ExpenseHome> {
     if (isSettings) {
       page = ExpenseSettings(
         preferences: widget.preferences,
-        onWebSignOut: widget.onWebSignOut,
+        onSignOut: widget.onSignOut,
+        onProfileSaved: widget.onProfileSaved,
+        categories: _categories,
+        onCategoriesChanged: _setCategories,
         account: widget.account,
         onRemoveSamples: canWrite && _expenses.any((item) => item.isSample)
             ? () => _confirmRemove()
@@ -436,9 +466,32 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
-          if (!isSettings &&
-              (widget.preferences?.connection != null ||
-                  widget.onWebSignOut != null))
+          if (!isSettings)
+            PopupMenuButton<String>(
+              icon: Badge(
+                isLabelVisible: _category != null,
+                child: const Icon(Icons.filter_list),
+              ),
+              tooltip: _category == null
+                  ? 'Lọc theo danh mục'
+                  : _labelFor(_category!).label,
+              initialValue: _category?.name ?? 'all',
+              onSelected: (key) => setState(() {
+                _category = key == 'all' ? null : ExpenseCategory.byName(key);
+              }),
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'all',
+                  child: Text('Tất cả danh mục'),
+                ),
+                for (final category in _categories)
+                  PopupMenuItem(
+                    value: category.name,
+                    child: Text(category.label),
+                  ),
+              ],
+            ),
+          if (!isSettings && widget.account != null)
             IconButton(
               tooltip: 'Tải lại sổ gia đình',
               onPressed: canWrite ? () => _reload() : null,
@@ -516,6 +569,7 @@ class _MonthSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final total = expenses.fold<int>(
       0,
       (total, item) => total + item.amountVnd,
@@ -526,8 +580,17 @@ class _MonthSummary extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          colors: [Color(0xff103c32), Color(0xff1b5846)],
+        gradient: LinearGradient(
+          colors: [
+            Color.alphaBlend(
+              colors.primary.withValues(alpha: 0.25),
+              const Color(0xff132522),
+            ),
+            Color.alphaBlend(
+              colors.primary.withValues(alpha: 0.45),
+              const Color(0xff162a27),
+            ),
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -604,24 +667,26 @@ class _MonthSummary extends StatelessWidget {
 class _ExpenseTile extends StatelessWidget {
   const _ExpenseTile({
     required this.expense,
+    required this.category,
     required this.onEdit,
     required this.onRemove,
   });
 
   final Expense expense;
+  final ExpenseCategory category;
   final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final category = expense.category;
+    final colors = Theme.of(context).colorScheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(15),
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: Material(
-        color: Colors.white,
+        color: colors.surfaceContainerLowest,
         shape: shape,
         child: InkWell(
           customBorder: shape,
@@ -651,9 +716,9 @@ class _ExpenseTile extends StatelessWidget {
                       ),
                       Text(
                         '${category.label} · ${expense.book.label}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xff53665f),
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                       if (expense.note.isNotEmpty)
@@ -678,13 +743,10 @@ class _ExpenseTile extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                       if (expense.shared)
-                        const Text(
+                        Text(
                           'Chi chung',
                           textAlign: TextAlign.end,
-                          style: TextStyle(
-                            color: Color(0xff146a52),
-                            fontSize: 11,
-                          ),
+                          style: TextStyle(color: colors.primary, fontSize: 11),
                         ),
                     ],
                   ),
@@ -723,10 +785,10 @@ class _EmptyState extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 26),
     child: Column(
       children: [
-        const Icon(
+        Icon(
           Icons.receipt_long_outlined,
           size: 36,
-          color: Color(0xff4c635a),
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
         const SizedBox(height: 10),
         Text(

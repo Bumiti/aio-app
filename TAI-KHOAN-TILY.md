@@ -1,37 +1,37 @@
-# TiLy 1.2 · Đăng nhập và quản trị
+# Tài khoản TiLy
 
-TiLy giữ application ID Android, bundle ID iOS, domain Render và hai sổ **Bumiti / Em bé**. Backend bổ sung bảng tài khoản và phiên đăng nhập trong PostgreSQL hiện tại. Không cần nhập lại Excel.
+TiLy yêu cầu đăng nhập ngay khi mở app. Phiên trên Android và iOS được lưu trên thiết bị. Web dùng cookie HttpOnly. App mặc định kết nối máy chủ Render hiện tại, với mục **Cài đặt máy chủ** trên màn hình đăng nhập điện thoại.
 
-| Tài khoản | Quyền ban đầu |
+| Tài khoản | Vai trò ban đầu |
 | --- | --- |
-| `Bumit` | Admin |
+| `Bumiti` | Quản trị viên |
 | `LyLy` | Thành viên |
+| `Admin` | Quản trị viên |
 
-## Khởi tạo trên Neon
+Backend đổi tên đăng nhập cũ từ `Bumit` sang `Bumiti` nếu tên mới còn trống. ID, mật khẩu, quyền và phiên của tài khoản được giữ lại. Tên `Bumit` vẫn đăng nhập được với tư cách tên thay thế.
 
-Giữ `ConnectionStrings__Postgres` trong PowerShell ở thư mục gốc repo. Nhập hai mật khẩu ban đầu riêng tư (12–128 ký tự), từ file trong `.private` hoặc do bạn tự đặt.
+## Khởi tạo tài khoản
+
+Tại thư mục gốc repo, thiết lập `ConnectionStrings__Postgres` của môi trường cần cấu hình. Mật khẩu phải dài từ 12 đến 128 ký tự.
+
+**Nâng cấp môi trường đã có Bumiti và LyLy** · Chỉ cấp mật khẩu cho tài khoản Admin mới.
 
 ```powershell
-$env:TiLy__InitialBumitPassword = [System.Net.NetworkCredential]::new('', (Read-Host 'Mat khau ban dau cua Bumit' -AsSecureString)).Password
-$env:TiLy__InitialLyLyPassword = [System.Net.NetworkCredential]::new('', (Read-Host 'Mat khau ban dau cua LyLy' -AsSecureString)).Password
+$env:TiLy__InitialAdminPassword = [System.Net.NetworkCredential]::new('', (Read-Host 'Mat khau ban dau cua Admin' -AsSecureString)).Password
 try {
   dotnet run --no-launch-profile --project backend/Bumiti.Api -- --init-users
 } finally {
-  Remove-Item Env:TiLy__InitialBumitPassword, Env:TiLy__InitialLyLyPassword -ErrorAction SilentlyContinue
+  Remove-Item Env:TiLy__InitialAdminPassword -ErrorAction SilentlyContinue
 }
 ```
 
-Lệnh chỉ thêm tài khoản còn thiếu, giữ mật khẩu và quyền đã chỉnh của tài khoản có sẵn. Có thể để Render tự khởi tạo khi deploy bằng cách nhập hai biến môi trường trên Render và xóa chúng sau khi đã đăng nhập được.
+**Môi trường mới** · Đặt thêm `TiLy__InitialBumitPassword` và `TiLy__InitialLyLyPassword` trước khi chạy lệnh. Tên biến `InitialBumitPassword` được giữ để tương thích với cấu hình hiện có. Lệnh khởi tạo chỉ thêm tài khoản còn thiếu và giữ mật khẩu của tài khoản đã có.
 
-## Đưa bản web và API mới lên Render
+Trên Render có thể đặt các biến này trước khi triển khai, sau đó xóa các biến mật khẩu ban đầu khi đã đăng nhập được. Đặt `TiLy__RequireUserAuth=true` để API chi tiêu yêu cầu tài khoản. Đây cũng là mặc định của backend mới. Nếu cấu hình cũ đặt `false`, đổi giá trị khi đã kiểm tra đăng nhập các tài khoản. Tác vụ xuất Sheets dùng `Bumiti__ExportKey` riêng.
 
-1. Khởi tạo hai tài khoản trước. Cập nhật gói Flutter Web cho Dockerfile theo [hướng dẫn phát hành web](CAU-HINH-DB.md#5-dùng-tily-web-trên-iphone). Từ source release, build bằng `flutter build web --release --no-web-resources-cdn --dart-define=BUMITI_HOSTED_WEB=true`.
-2. Push source và tham chiếu gói web vào nhánh mà Render đang theo dõi. Giữ môi trường DB hiện tại. Để người đang dùng Android 1.1 có thời gian cập nhật, giữ `TiLy__RequireUserAuth=false` trong lần triển khai đầu.
-3. Xác nhận Bumit và LyLy đăng nhập được trên web và TiLy 1.2. Sau đó đặt `TiLy__RequireUserAuth=true` trong Render để tắt đăng nhập và truy cập chi tiêu bằng mã gia đình cũ. Bản Android 1.1 sẽ cần cập nhật để tiếp tục mở sổ online. Tác vụ xuất Sheets vẫn dùng `Bumiti__ExportKey` riêng.
-4. Trên Android, vào **Cài đặt → Đăng nhập TiLy**, điền địa chỉ HTTPS của Render. Web cùng địa chỉ tự nhận máy chủ và chỉ cần tên đăng nhập với mật khẩu.
+## Tài khoản và tiện ích
 
-## Quản trị
-
-Bumit vào **Cài đặt → Quản trị tài khoản** để xem danh sách, tạo tài khoản, đổi vai trò, khóa/mở khóa và đặt lại mật khẩu. LyLy dùng hai sổ và có thể tự đổi mật khẩu ở Cài đặt. Khóa tài khoản hoặc đổi mật khẩu sẽ thu hồi các phiên hiện có. Quản trị viên không thể tự khóa hoặc tự hạ vai trò tại trang quản trị.
-
-Phiên web dùng cookie HttpOnly, Secure và có hạn 30 ngày. Bản Android/iOS lưu phiên trong vùng lưu trữ bảo mật của hệ điều hành. Đăng xuất thu hồi phiên hiện tại. Khi cấp mật khẩu ban đầu, gửi riêng từng người và đổi sau khi đăng nhập lần đầu.
+- **Cài đặt → Hồ sơ** để cập nhật tên hiển thị, email và giới thiệu. Quản trị viên có thể tạo, khóa, cấp vai trò và đặt lại mật khẩu đăng nhập từ **Quản trị tài khoản**.
+- **Cài đặt → Danh mục chi tiêu** để thêm nhãn, đổi tên, chỉnh màu hoặc ẩn khỏi màn hình thêm khoản chi. Các khoản cũ vẫn giữ danh mục đã gán.
+- **Cài đặt → Kho mật khẩu** trên Android và iOS. Kho lưu riêng theo tài khoản trên thiết bị và yêu cầu xác thực mật khẩu TiLy để mở. Sổ chi tiêu trên web dùng dữ liệu trên máy chủ.
+- **Cài đặt → Thư viện nhạc** để lưu và mở link YouTube. Trên Android/iOS, nhập tệp MP3 hoặc tải từ URL MP3 trực tiếp, sau đó phát hoặc chia sẻ tệp đã lưu.

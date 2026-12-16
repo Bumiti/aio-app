@@ -1,22 +1,131 @@
 import 'package:material_ui/material_ui.dart';
 
-enum ExpenseCategory {
-  food('Ăn uống bên ngoài', Icons.restaurant_rounded, Color(0xffab552e)),
-  coffee('Cà phê – đồ uống', Icons.local_cafe_rounded, Color(0xff81542e)),
-  transport('Đi lại – xăng xe', Icons.two_wheeler_rounded, Color(0xff3a6f9c)),
-  home('Nhà cửa – hóa đơn', Icons.home_rounded, Color(0xff21745e)),
-  leisure('Giải trí – hẹn hò', Icons.favorite_rounded, Color(0xff9e4a73)),
-  health('Sức khỏe – thể thao', Icons.favorite_border, Color(0xff914a5b)),
-  groceries(
+import 'tily_theme.dart';
+
+class ExpenseCategory {
+  static const food = ExpenseCategory(
+    'food',
+    'Ăn uống bên ngoài',
+    Icons.restaurant_rounded,
+    Color(0xffab552e),
+  );
+  static const coffee = ExpenseCategory(
+    'coffee',
+    'Cà phê – đồ uống',
+    Icons.local_cafe_rounded,
+    Color(0xff81542e),
+  );
+  static const transport = ExpenseCategory(
+    'transport',
+    'Đi lại – xăng xe',
+    Icons.two_wheeler_rounded,
+    Color(0xff3a6f9c),
+  );
+  static const home = ExpenseCategory(
+    'home',
+    'Nhà cửa – hóa đơn',
+    Icons.home_rounded,
+    Color(0xff21745e),
+  );
+  static const leisure = ExpenseCategory(
+    'leisure',
+    'Giải trí – hẹn hò',
+    Icons.favorite_rounded,
+    Color(0xff9e4a73),
+  );
+  static const health = ExpenseCategory(
+    'health',
+    'Sức khỏe – thể thao',
+    Icons.favorite_border,
+    Color(0xff914a5b),
+  );
+  static const groceries = ExpenseCategory(
+    'groceries',
     'Đi chợ – nấu ăn',
     Icons.shopping_basket_outlined,
     Color(0xff3d7752),
-  ),
-  gifts('Quà – hiếu hỉ', Icons.card_giftcard, Color(0xff915476)),
-  shopping('Mua sắm', Icons.shopping_bag_outlined, Color(0xff5b58a0)),
-  other('Khác', Icons.more_horiz_rounded, Color(0xff666771));
+  );
+  static const gifts = ExpenseCategory(
+    'gifts',
+    'Quà – hiếu hỉ',
+    Icons.card_giftcard,
+    Color(0xff915476),
+  );
+  static const shopping = ExpenseCategory(
+    'shopping',
+    'Mua sắm',
+    Icons.shopping_bag_outlined,
+    Color(0xff5b58a0),
+  );
+  static const other = ExpenseCategory(
+    'other',
+    'Khác',
+    Icons.more_horiz_rounded,
+    Color(0xff666771),
+  );
 
-  const ExpenseCategory(this.label, this.icon, this.color);
+  const ExpenseCategory(
+    this.name,
+    this.label,
+    this.icon,
+    this.color, {
+    this.archived = false,
+  });
+
+  factory ExpenseCategory.fromJson(Map<String, dynamic> row) {
+    final original = byName(row['key'] as String);
+    return ExpenseCategory(
+      original.name,
+      row['label'] as String,
+      original.icon,
+      Color(0xff000000 | int.parse(row['color'] as String, radix: 16)),
+      archived: row['archived'] as bool,
+    );
+  }
+
+  static const values = [
+    food,
+    coffee,
+    transport,
+    home,
+    leisure,
+    health,
+    groceries,
+    gifts,
+    shopping,
+    other,
+  ];
+
+  static ExpenseCategory byName(String name) => values.firstWhere(
+    (category) => category.name == name,
+    orElse: () => ExpenseCategory(
+      name,
+      'Danh mục khác',
+      Icons.label_outline,
+      other.color,
+    ),
+  );
+
+  static List<ExpenseCategory> merge(List<ExpenseCategory> changes) => {
+    for (final item in values) item.name: item,
+    for (final item in changes) item.name: item,
+  }.values.toList();
+
+  final String name;
+  final bool archived;
+
+  Map<String, dynamic> toJson() => {
+    'label': label,
+    'color': colorHex(color).substring(1),
+    'archived': archived,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ExpenseCategory && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
   final String label;
   final IconData icon;
   final Color color;
@@ -62,7 +171,7 @@ class Expense {
     date: DateTime.parse(row['date'] as String),
     title: row['title'] as String,
     amountVnd: row['amount_vnd'] as int,
-    category: ExpenseCategory.values.byName(row['category'] as String),
+    category: ExpenseCategory.byName(row['category'] as String),
     book: ExpenseBook.values.byName(row['book'] as String? ?? 'bumiti'),
     shared: row['is_shared'] == 1,
     note: row['note'] as String,

@@ -14,10 +14,11 @@ var db = new ExpenseDatabase(dataSource);
 var accounts = new AccountStore(dataSource);
 var initialBumit = builder.Configuration["TiLy:InitialBumitPassword"];
 var initialLyLy = builder.Configuration["TiLy:InitialLyLyPassword"];
+var initialAdmin = builder.Configuration["TiLy:InitialAdminPassword"];
 
 if (args is ["--init-users"])
 {
-    await accounts.Initialize(initialBumit, initialLyLy);
+    await accounts.Initialize(initialBumit, initialLyLy, initialAdmin);
     Console.WriteLine("TiLy accounts are ready. Existing accounts were preserved.");
     return;
 }
@@ -42,7 +43,7 @@ if (args is ["--import", var seedPath])
     return;
 }
 
-var requireAccounts = builder.Configuration.GetValue<bool>("TiLy:RequireUserAuth");
+var requireAccounts = builder.Configuration.GetValue("TiLy:RequireUserAuth", true);
 var familyKey = ReadKey("Bumiti:FamilyKey", required: !requireAccounts);
 var exportKey = ReadKey("Bumiti:ExportKey", required: false);
 builder.Services.AddRateLimiter(options =>
@@ -55,7 +56,8 @@ builder.Services.AddRateLimiter(options =>
         policy.QueueLimit = 0;
     });
 });
-await accounts.Initialize(initialBumit, initialLyLy);
+await accounts.Initialize(initialBumit, initialLyLy, initialAdmin);
+await db.Init();
 if (requireAccounts && !await accounts.HasActiveAdmin())
     throw new InvalidOperationException("Provision an active TiLy admin before requiring user authentication.");
 var app = builder.Build();
@@ -68,7 +70,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-AccountEndpoints.Map(app, accounts);
+AccountEndpoints.Map(app, accounts, db);
 FamilyWebSession? webSession = null;
 if (!requireAccounts && familyKey is not null)
 {
@@ -95,25 +97,35 @@ api.AddEndpointFilter(async (ctx, next) =>
     return await next(ctx);
 });
 
-api.MapGet("", async (DateOnly? from, DateOnly? to, CancellationToken ct) =>
-    from > to ? Results.BadRequest() : Results.Ok(await db.List(from, to, ct)));
+api.MapGet("", async (DateOnly? from, DateOnly? to, bool? catalog, CancellationToken ct) =>
+{
+    if (from > to) return Results.BadRequest();
+    var rows = await db.List(from, to, ct);
+    return Results.Ok(catalog == true ? rows : rows.Select(e => Expense.IsCustom(e.Category)
+        ? e with { Category = "other" } : e));
+});
 
 api.MapPost("", async (Expense expense, CancellationToken ct) =>
 {
     try
     {
-        var saved = await db.Save(expense.Clean(), adding: true, ct);
+        var clean = expense.Clean();
+        if (!await db.HasCategory(clean.Category, ct)) return Results.BadRequest();
+        var saved = await db.Save(clean, adding: true, ct);
         return saved ? Results.NoContent() : Results.Conflict();
     }
     catch (ValidationException error) { return Results.BadRequest(new { error = error.Message }); }
 });
 
-api.MapPut("/{id:guid}", async (Guid id, Expense expense, CancellationToken ct) =>
+api.MapPut("/{id:guid}", async (Guid id, Expense expense, bool? catalog, CancellationToken ct) =>
 {
     if (expense.Id != id) return Results.BadRequest();
     try
     {
-        var changed = await db.Save(expense.Clean(), adding: false, ct);
+        var clean = expense.Clean();
+        if (!await db.HasCategory(clean.Category, ct)) return Results.BadRequest();
+        var changed = await db.Save(clean, adding: false, ct,
+            preserveCustom: catalog != true && clean.Category == "other");
         return changed ? Results.NoContent() : Results.NotFound();
     }
     catch (ValidationException error) { return Results.BadRequest(new { error = error.Message }); }

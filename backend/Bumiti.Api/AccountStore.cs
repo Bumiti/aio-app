@@ -1,10 +1,25 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Npgsql;
 
-internal record Account(Guid Id, string Username, string Role, bool Active);
+internal record Account(Guid Id, string Username, string Role, bool Active,
+    string DisplayName, string Email, string Bio);
+internal record ProfileChange(string? DisplayName, string? Email, string? Bio)
+{
+    public ProfileChange Clean()
+    {
+        var name = DisplayName?.Trim();
+        var email = Email?.Trim() ?? "";
+        var bio = Bio?.Trim() ?? "";
+        if (name is not { Length: >= 1 and <= 60 } || email.Length > 120 ||
+            (email.Length > 0 && !new EmailAddressAttribute().IsValid(email)) || bio.Length > 240)
+            throw new ValidationException("Invalid profile fields.");
+        return new ProfileChange(name, email, bio);
+    }
+}
 internal record AccountCredentials(string Username, string Password);
 internal record NewAccount(string Username, string Password, string Role);
 internal record AccountChange(string Role, bool Active);
@@ -21,7 +36,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
     public static bool ValidPassword(string? value) => value is { Length: >= 12 and <= 128 };
     public static bool ValidRole(string? value) => value is "admin" or "member";
 
-    public async Task Initialize(string? bumitPassword = null, string? lylyPassword = null)
+    public async Task Initialize(string? bumitPassword = null, string? lylyPassword = null, string? adminPassword = null)
     {
         await using var connection = await db.OpenConnectionAsync();
         await using var tx = await connection.BeginTransactionAsync();
@@ -35,6 +50,13 @@ internal sealed class AccountStore(NpgsqlDataSource db)
                 role text NOT NULL CHECK (role IN ('admin','member')),
                 active boolean NOT NULL DEFAULT true
             );
+            ALTER TABLE tily_users ADD COLUMN IF NOT EXISTS display_name varchar(60) NOT NULL DEFAULT '';
+            ALTER TABLE tily_users ADD COLUMN IF NOT EXISTS email varchar(120) NOT NULL DEFAULT '';
+            ALTER TABLE tily_users ADD COLUMN IF NOT EXISTS bio varchar(240) NOT NULL DEFAULT '';
+            UPDATE tily_users SET username='Bumiti',normalized_username='BUMITI'
+            WHERE normalized_username='BUMIT' AND NOT EXISTS (
+                SELECT 1 FROM tily_users WHERE normalized_username='BUMITI'
+            );
             CREATE TABLE IF NOT EXISTS tily_sessions (
                 token_hash bytea PRIMARY KEY,
                 user_id uuid NOT NULL REFERENCES tily_users(id),
@@ -43,7 +65,12 @@ internal sealed class AccountStore(NpgsqlDataSource db)
             CREATE INDEX IF NOT EXISTS tily_sessions_user ON tily_sessions(user_id);
             """, connection, tx);
         await command.ExecuteNonQueryAsync();
-        foreach (var (username, password, role) in new[] { ("Bumit", bumitPassword, "admin"), ("LyLy", lylyPassword, "member") })
+        foreach (var (username, password, role) in new[]
+        {
+            ("Bumiti", bumitPassword, "admin"),
+            ("LyLy", lylyPassword, "member"),
+            ("Admin", adminPassword, "admin")
+        })
         {
             if (string.IsNullOrEmpty(password)) continue;
             if (!ValidPassword(password))
@@ -62,8 +89,9 @@ internal sealed class AccountStore(NpgsqlDataSource db)
         Account? user = null;
         var hash = DummyHash;
         await using (var select = new NpgsqlCommand("""
-            SELECT id,username,role,active,password_hash FROM tily_users
-            WHERE normalized_username=@username FOR SHARE
+            SELECT id,username,role,active,display_name,email,bio,password_hash FROM tily_users
+            WHERE normalized_username=@username OR (@username='BUMIT' AND normalized_username='BUMITI')
+            ORDER BY (normalized_username=@username) DESC LIMIT 1 FOR SHARE
             """, connection, tx))
         {
             select.Parameters.AddWithValue("username", username.ToUpperInvariant());
@@ -71,7 +99,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
             if (await reader.ReadAsync(ct))
             {
                 user = Read(reader);
-                hash = reader.GetString(4);
+                hash = reader.GetString(7);
             }
         }
         var verified = Hasher.VerifyHashedPassword("", hash, password);
@@ -93,13 +121,36 @@ internal sealed class AccountStore(NpgsqlDataSource db)
     {
         if (token is not { Length: 64 }) return null;
         await using var query = db.CreateCommand("""
-            SELECT u.id,u.username,u.role,u.active FROM tily_sessions s
+            SELECT u.id,u.username,u.role,u.active,u.display_name,u.email,u.bio FROM tily_sessions s
             JOIN tily_users u ON u.id=s.user_id
             WHERE s.token_hash=@token AND s.expires_at>now() AND u.active
             """);
         query.Parameters.AddWithValue("token", HashToken(token));
         await using var reader = await query.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? Read(reader) : null;
+    }
+
+    public async Task<Account?> SaveProfile(Guid id, ProfileChange profile, CancellationToken ct)
+    {
+        await using var update = db.CreateCommand("""
+            UPDATE tily_users SET display_name=@name,email=@email,bio=@bio WHERE id=@id AND active
+            RETURNING id,username,role,active,display_name,email,bio
+            """);
+        update.Parameters.AddWithValue("id", id);
+        update.Parameters.AddWithValue("name", profile.DisplayName!);
+        update.Parameters.AddWithValue("email", profile.Email!);
+        update.Parameters.AddWithValue("bio", profile.Bio!);
+        await using var reader = await update.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? Read(reader) : null;
+    }
+
+    public async Task<bool> VerifyPassword(Guid id, string password, CancellationToken ct)
+    {
+        await using var query = db.CreateCommand("SELECT password_hash FROM tily_users WHERE id=@id AND active");
+        query.Parameters.AddWithValue("id", id);
+        var hash = await query.ExecuteScalarAsync(ct) as string;
+        return hash is not null &&
+            Hasher.VerifyHashedPassword("", hash, password) != PasswordVerificationResult.Failed;
     }
 
     public async Task Logout(string token, CancellationToken ct)
@@ -112,7 +163,7 @@ internal sealed class AccountStore(NpgsqlDataSource db)
 
     public async Task<List<Account>> List(CancellationToken ct)
     {
-        await using var query = db.CreateCommand("SELECT id,username,role,active FROM tily_users ORDER BY normalized_username");
+        await using var query = db.CreateCommand("SELECT id,username,role,active,display_name,email,bio FROM tily_users ORDER BY normalized_username");
         await using var reader = await query.ExecuteReaderAsync(ct);
         var users = new List<Account>();
         while (await reader.ReadAsync(ct)) users.Add(Read(reader));
@@ -201,7 +252,8 @@ internal sealed class AccountStore(NpgsqlDataSource db)
     }
 
     private static Account Read(NpgsqlDataReader reader) =>
-        new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3));
+        new(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetBoolean(3),
+            reader.GetString(4), reader.GetString(5), reader.GetString(6));
 
     private static byte[] HashToken(string token) => SHA256.HashData(Encoding.ASCII.GetBytes(token));
 }

@@ -1,6 +1,6 @@
 # Cấu hình sổ gia đình
 
-PostgreSQL lưu hai sổ Bumiti và Em bé. Từ TiLy 1.2, mỗi người dùng tài khoản riêng theo [hướng dẫn đăng nhập và quản trị](TAI-KHOAN-TILY.md). Có thể mở app ở chế độ lưu riêng trên điện thoại mà không cần máy chủ.
+PostgreSQL lưu hai sổ Bumiti và Em bé. TiLy yêu cầu tài khoản riêng để mở sổ. Xem [hướng dẫn đăng nhập và quản trị](TAI-KHOAN-TILY.md).
 
 ## 1. Tạo PostgreSQL trên Neon
 
@@ -49,18 +49,11 @@ python -X utf8 backend/tools/prepare_seed.py 'C:\duong-dan\so-chi-tieu.xlsx' .pr
 
 ## 3. Chạy backend
 
-Tạo mã gia đình ngẫu nhiên, dùng cùng mã trên Render và các điện thoại. Để thử local ở port 5158:
+Khởi tạo tài khoản theo [hướng dẫn TiLy](TAI-KHOAN-TILY.md), sau đó chạy API local ở port 5158.
 
 ```powershell
-function New-BumitiKey {
-  $bytes = [byte[]]::new(32)
-  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-  try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-  [Convert]::ToBase64String($bytes)
-}
-$env:Bumiti__FamilyKey = New-BumitiKey
 $env:ASPNETCORE_URLS = 'http://127.0.0.1:5158'
-dotnet run --project backend/Bumiti.Api
+dotnet run --no-launch-profile --project backend/Bumiti.Api
 ```
 
 Để thử trên máy ảo Android bằng bản debug, dùng URL `http://10.0.2.2:5158`. Bản release chỉ nhận địa chỉ HTTPS.
@@ -78,21 +71,22 @@ Trước khi mở app, kiểm tra `https://<service>.onrender.com/health` trả 
 
 ## 4. Kết nối điện thoại
 
-Trong TiLy 1.2 vào **Cài đặt → Đăng nhập TiLy**, nhập địa chỉ HTTPS của Render và tài khoản được cấp. Khi cần xem thay đổi từ máy kia, kéo xuống để tải lại hoặc chạm nút tải lại trên thanh trên. Bản 1.1 dùng **Kết nối sổ gia đình** và mã cũ trong giai đoạn chuyển tiếp.
+Mở TiLy rồi nhập tài khoản và mật khẩu được cấp. Mục **Cài đặt máy chủ** trên màn hình đăng nhập cho phép đổi địa chỉ HTTPS nếu dùng máy chủ khác. Để nhận khoản mới từ máy kia, kéo danh sách xuống hoặc chạm nút tải lại.
 
-Mã gia đình có quyền xem và sửa cả hai sổ. Chỉ chia sẻ với thành viên được phép. Sổ trên điện thoại và sổ máy chủ là hai nguồn riêng; chuyển chế độ không đẩy các khoản mẫu hay chi cũ lên DB. Khi đang dùng sổ gia đình, lưu khoản chi cần kết nối mạng.
+Dữ liệu chi tiêu lưu trên máy chủ. Khoản chi cũ từng lưu riêng trong SQLite vẫn nằm trên điện thoại. TiLy 1.3 mở sổ máy chủ sau khi đăng nhập.
 
 ## 5. Dùng TiLy web trên iPhone
 
-Sau khi Render deploy TiLy 1.2, mở địa chỉ gốc `https://<service>.onrender.com` trên Safari rồi nhập tên đăng nhập và mật khẩu TiLy. Bản web lưu phiên trên trình duyệt nên không cần nhập địa chỉ API hoặc đăng nhập lại mỗi lần mở.
+Sau khi Render triển khai bản mới, mở địa chỉ gốc `https://<service>.onrender.com` trên Safari rồi nhập tên đăng nhập và mật khẩu TiLy. Bản web lưu phiên trên trình duyệt nên không cần nhập địa chỉ API hoặc đăng nhập lại mỗi lần mở.
 
 Muốn có biểu tượng TiLy trên iPhone, mở trang trong Safari rồi chọn **Chia sẻ → Thêm vào màn hình chính**. Nếu có nút **Mở dưới dạng ứng dụng web**, bật nút đó. Sau khi mở từ biểu tượng lần đầu, Safari có thể yêu cầu đăng nhập lại. [Hướng dẫn của Apple](https://support.apple.com/guide/iphone/iphea86e5236/ios)
 
 Web và Android dùng cùng DB. Khi cần xem khoản mới từ máy kia, tải lại danh sách bằng nút trên thanh trên. Để thoát trên thiết bị dùng chung, vào **Cài đặt → Đăng xuất**.
 
-Khi cần phát hành lại giao diện web, chạy `flutter build web --release --no-web-resources-cdn --dart-define=BUMITI_HOSTED_WEB=true`, rồi tạo gói từ thư mục đầu ra:
+Khi cần phát hành giao diện web, chạy script lấy phiên bản từ pubspec.yaml, rồi đóng gói thư mục đầu ra:
 
 ```powershell
+./tool/build-web.ps1
 tar -czf Bumiti-Web.tar.gz -C build/web .
 (Get-FileHash Bumiti-Web.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
 ```

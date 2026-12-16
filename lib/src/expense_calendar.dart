@@ -31,7 +31,7 @@ class ExpenseCalendar extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
-      color: Colors.white,
+      color: colors.surfaceContainerLowest,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(

@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 internal static class AccountEndpoints
 {
     private const string CookieName = "__Host-tily-account";
@@ -11,7 +13,7 @@ internal static class AccountEndpoints
         return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header[7..] : null;
     }
 
-    public static void Map(WebApplication app, AccountStore store)
+    public static void Map(WebApplication app, AccountStore store, ExpenseDatabase expenses)
     {
         var account = app.MapGroup("/api/account");
         account.AddEndpointFilter(async (context, next) =>
@@ -40,6 +42,43 @@ internal static class AccountEndpoints
 
         account.MapGet("/me", async (HttpRequest request, CancellationToken ct) =>
             await store.Authenticate(Token(request), ct) is { } user ? Results.Ok(user) : Results.Unauthorized());
+
+        account.MapPut("/me", async (HttpRequest request, ProfileChange input, CancellationToken ct) =>
+        {
+            var user = await store.Authenticate(Token(request), ct);
+            if (user is null) return Results.Unauthorized();
+            try
+            {
+                var saved = await store.SaveProfile(user.Id, input.Clean(), ct);
+                return saved is null ? Results.Unauthorized() : Results.Ok(saved);
+            }
+            catch (ValidationException) { return Results.BadRequest(); }
+        });
+
+        account.MapPost("/verify", async (HttpRequest request, PasswordChange input, CancellationToken ct) =>
+        {
+            var user = await store.Authenticate(Token(request), ct);
+            if (user is null) return Results.Unauthorized();
+            return AccountStore.ValidPassword(input.Password) &&
+                await store.VerifyPassword(user.Id, input.Password, ct)
+                ? Results.NoContent() : Results.StatusCode(403);
+        }).RequireRateLimiting("account-login");
+
+        var categories = account.MapGroup("/categories");
+        categories.AddEndpointFilter(async (context, next) =>
+            await store.Authenticate(Token(context.HttpContext.Request), context.HttpContext.RequestAborted) is null
+                ? Results.Unauthorized() : await next(context));
+        categories.MapGet("", async (CancellationToken ct) => Results.Ok(await expenses.Categories(ct)));
+        categories.MapPut("/{key}", async (string key, CategoryChange input, CancellationToken ct) =>
+        {
+            var label = input.Label?.Trim();
+            if (!Expense.ValidCategory(key) || label is not { Length: >= 1 and <= 40 } ||
+                input.Color is not { Length: 6 } color || !color.All(Uri.IsHexDigit))
+                return Results.BadRequest();
+            var category = new CategoryLabel(key, label, color.ToUpperInvariant(), input.Archived);
+            await expenses.SaveCategory(category, ct);
+            return Results.Ok(category);
+        });
 
         account.MapDelete("/session", async (HttpContext context, CancellationToken ct) =>
         {

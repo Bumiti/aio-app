@@ -2,20 +2,38 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'cloud_expense_store.dart';
+import 'expense.dart';
+
 class TiLyUser {
-  const TiLyUser(this.id, this.username, this.role, this.active);
+  const TiLyUser(
+    this.id,
+    this.username,
+    this.role,
+    this.active, {
+    this.displayName = '',
+    this.email = '',
+    this.bio = '',
+  });
 
   factory TiLyUser.fromJson(Map<String, dynamic> data) => TiLyUser(
     data['id'] as String,
     data['username'] as String,
     data['role'] as String,
     data['active'] as bool,
+    displayName: data['displayName'] as String? ?? '',
+    email: data['email'] as String? ?? '',
+    bio: data['bio'] as String? ?? '',
   );
 
   final String id;
   final String username;
   final String role;
   final bool active;
+  final String displayName;
+  final String email;
+  final String bio;
+  String get name => displayName.isEmpty ? username : displayName;
   bool get isAdmin => role == 'admin';
 
   Map<String, dynamic> toJson() => {
@@ -23,6 +41,9 @@ class TiLyUser {
     'username': username,
     'role': role,
     'active': active,
+    'displayName': displayName,
+    'email': email,
+    'bio': bio,
   };
 }
 
@@ -38,10 +59,21 @@ class TiLySession {
 }
 
 class TiLyAccountClient {
-  const TiLyAccountClient({this.url, this.token});
+  const TiLyAccountClient({this.url, this.token, this.onExpired});
+
+  factory TiLyAccountClient.fromStorage(String stored) {
+    final data = jsonDecode(stored) as Map<String, dynamic>;
+    return TiLyAccountClient(
+      url: CloudConnection.validateUrl(data['url'] as String),
+      token: data['token'] as String,
+    );
+  }
   final String? url;
   final String? token;
+  final void Function()? onExpired;
   bool get web => url == null;
+
+  String toStorage() => jsonEncode({'url': url, 'token': token});
 
   Future<Object?> _send(
     String method,
@@ -66,6 +98,7 @@ class TiLyAccountClient {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 90));
       if (response.statusCode < 200 || response.statusCode > 299) {
+        if (response.statusCode == 401 && path != 'login') onExpired?.call();
         throw TiLyAccountError(response.statusCode);
       }
       return response.bodyBytes.isEmpty
@@ -92,6 +125,33 @@ class TiLyAccountClient {
 
   Future<TiLyUser> me() async =>
       TiLyUser.fromJson(await _send('GET', 'me') as Map<String, dynamic>);
+
+  Future<TiLyUser> updateProfile(String name, String email, String bio) async =>
+      TiLyUser.fromJson(
+        await _send('PUT', 'me', {
+          'displayName': name,
+          'email': email,
+          'bio': bio,
+        }) as Map<String, dynamic>,
+      );
+
+  Future<void> verifyPassword(String password) async {
+    await _send('POST', 'verify', {'password': password});
+  }
+
+  Future<List<ExpenseCategory>> categories() async {
+    final rows = await _send('GET', 'categories') as List<dynamic>;
+    return rows
+        .cast<Map<String, dynamic>>()
+        .map(ExpenseCategory.fromJson)
+        .toList();
+  }
+
+  Future<ExpenseCategory> saveCategory(ExpenseCategory label) async =>
+      ExpenseCategory.fromJson(
+        await _send('PUT', 'categories/${label.name}', label.toJson())
+            as Map<String, dynamic>,
+      );
 
   Future<void> logout() async {
     await _send('DELETE', 'session');

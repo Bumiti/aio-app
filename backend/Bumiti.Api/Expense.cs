@@ -1,5 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
+internal record CategoryChange(string? Label, string? Color, bool Archived);
+internal record CategoryLabel(string Key, string Label, string Color, bool Archived);
+
 internal record Expense(
     Guid Id, DateOnly Date, string Title, long AmountVnd, string Category,
     string Book, bool Shared, string Note)
@@ -10,12 +13,19 @@ internal record Expense(
         "groceries", "gifts", "shopping"
     ];
 
+    public static bool IsCustom(string? value) =>
+        value is { Length: 43 } && value.StartsWith("custom_", StringComparison.Ordinal)
+        && Guid.TryParseExact(value[7..], "D", out var id) && id != Guid.Empty;
+
+    public static bool ValidCategory(string? value) =>
+        value is not null && (Categories.Contains(value) || IsCustom(value));
+
     public Expense Clean()
     {
         if (Id == Guid.Empty || Date.Year is < 2000 or > 2100 ||
             string.IsNullOrWhiteSpace(Title) || Title.Trim().Length > 120 ||
             AmountVnd is < 1 or > 9_999_999_999 ||
-            !Categories.Contains(Category) || Book is not ("bumiti" or "baby") ||
+            !ValidCategory(Category) || Book is not ("bumiti" or "baby") ||
             (Note?.Trim().Length ?? 0) > 500)
             throw new ValidationException("Invalid date, title, amount, category, book or expense ID.");
 

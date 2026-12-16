@@ -44,11 +44,12 @@ class CloudConnection {
 }
 
 class CloudExpenseStore implements ExpenseStore {
-  CloudExpenseStore(this.connection);
+  CloudExpenseStore(this.connection, {this.onExpired});
 
-  CloudExpenseStore.web() : connection = null;
+  CloudExpenseStore.web({this.onExpired}) : connection = null;
 
   final CloudConnection? connection;
+  final void Function()? onExpired;
 
   Future<http.Response> _request(
     String method,
@@ -61,8 +62,8 @@ class CloudExpenseStore implements ExpenseStore {
       final request = http.Request(
         method,
         mobile == null
-            ? Uri.base.resolve('/api/expenses$suffix')
-            : Uri.parse('${mobile.url}/api/expenses$suffix'),
+            ? Uri.base.resolve('/api/expenses$suffix?catalog=true')
+            : Uri.parse('${mobile.url}/api/expenses$suffix?catalog=true'),
       )..followRedirects = false;
       if (mobile == null) {
         request.headers['X-Bumiti-Web'] = '1';
@@ -78,14 +79,13 @@ class CloudExpenseStore implements ExpenseStore {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 90));
       if (response.statusCode == 401) {
+        onExpired?.call();
         if (mobile == null) {
           throw const FormatException(
-            'Phiên đăng nhập đã hết. Tải lại trang để nhập mã gia đình.',
+            'Phiên đăng nhập đã hết. Đăng nhập lại để tiếp tục.',
           );
         }
-        throw const FormatException(
-          'Phiên đã hết hạn hoặc chưa có quyền. Mở Cài đặt để đăng nhập lại.',
-        );
+        throw const FormatException('Phiên đã hết hạn hoặc chưa có quyền.');
       }
       if (response.statusCode == 404 || response.statusCode == 409) {
         throw const FormatException(
@@ -113,7 +113,7 @@ class CloudExpenseStore implements ExpenseStore {
             date: DateTime.parse(row['date'] as String),
             title: row['title'] as String,
             amountVnd: row['amountVnd'] as int,
-            category: ExpenseCategory.values.byName(row['category'] as String),
+            category: ExpenseCategory.byName(row['category'] as String),
             book: ExpenseBook.values.byName(row['book'] as String),
             shared: row['shared'] as bool,
             note: row['note'] as String,

@@ -9,13 +9,11 @@ class TiLySignIn extends StatefulWidget {
     required this.onSignIn,
     this.initialUrl,
     this.web = false,
-    this.onLegacy,
   });
 
   final Future<void> Function(TiLySession) onSignIn;
   final String? initialUrl;
   final bool web;
-  final VoidCallback? onLegacy;
 
   @override
   State<TiLySignIn> createState() => _TiLySignInState();
@@ -103,18 +101,6 @@ class _TiLySignInState extends State<TiLySignIn> {
                           ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 24),
-                    if (!widget.web) ...[
-                      TextFormField(
-                        controller: _url,
-                        enabled: !_busy,
-                        autocorrect: false,
-                        keyboardType: TextInputType.url,
-                        decoration: const InputDecoration(
-                          labelText: 'Địa chỉ TiLy',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
                     TextFormField(
                       controller: _username,
                       enabled: !_busy,
@@ -159,10 +145,22 @@ class _TiLySignInState extends State<TiLySignIn> {
                       onPressed: _busy ? null : _signIn,
                       child: Text(_busy ? 'Đang đăng nhập…' : 'Đăng nhập'),
                     ),
-                    if (widget.onLegacy != null)
-                      TextButton(
-                        onPressed: _busy ? null : widget.onLegacy,
-                        child: const Text('Dùng mã gia đình cũ'),
+                    if (!widget.web)
+                      ExpansionTile(
+                        title: const Text('Cài đặt máy chủ'),
+                        childrenPadding: const EdgeInsets.only(bottom: 8),
+                        maintainState: true,
+                        children: [
+                          TextFormField(
+                            controller: _url,
+                            enabled: !_busy,
+                            autocorrect: false,
+                            keyboardType: TextInputType.url,
+                            decoration: const InputDecoration(
+                              labelText: 'Địa chỉ TiLy',
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),

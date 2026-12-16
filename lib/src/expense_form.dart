@@ -9,12 +9,14 @@ class ExpenseForm extends StatefulWidget {
     this.expense,
     this.initialDate,
     this.initialBook = ExpenseBook.bumiti,
+    this.categories = ExpenseCategory.values,
     required this.onSave,
   });
 
   final Expense? expense;
   final DateTime? initialDate;
   final ExpenseBook initialBook;
+  final List<ExpenseCategory> categories;
   final Future<void> Function(Expense) onSave;
 
   @override
@@ -48,7 +50,13 @@ class _ExpenseFormState extends State<ExpenseForm> {
         DateUtils.dateOnly(DateTime.now());
     _shared = expense?.shared ?? false;
     _book = expense?.book ?? widget.initialBook;
-    _category = expense?.category;
+    final original = expense?.category;
+    if (original != null) {
+      _category = widget.categories.firstWhere(
+        (item) => item == original,
+        orElse: () => original,
+      );
+    }
   }
 
   @override
@@ -107,6 +115,11 @@ class _ExpenseFormState extends State<ExpenseForm> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.expense != null;
+    final categories = [
+      ...widget.categories.where((item) => !item.archived || item == _category),
+      if (_category != null && !widget.categories.contains(_category))
+        _category!,
+    ];
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
@@ -170,12 +183,27 @@ class _ExpenseFormState extends State<ExpenseForm> {
                       key: const ValueKey('category'),
                       initialValue: _category,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Nhóm'),
+                      decoration: const InputDecoration(labelText: 'Danh mục'),
                       items: [
-                        for (final category in ExpenseCategory.values)
+                        for (final category in categories)
                           DropdownMenuItem(
                             value: category,
-                            child: Text(category.label),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  category.icon,
+                                  color: category.color,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    category.label,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                       ],
                       onChanged: _saving
@@ -187,7 +215,6 @@ class _ExpenseFormState extends State<ExpenseForm> {
                     const SizedBox(height: 16),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
                         alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.all(16),
                         shape: RoundedRectangleBorder(

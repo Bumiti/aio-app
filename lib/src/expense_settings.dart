@@ -1,23 +1,36 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_preferences.dart';
+import 'expense.dart';
+import 'expense_categories.dart';
 import 'tily_account.dart';
 import 'tily_admin.dart';
-import 'tily_sign_in.dart';
+import 'tily_music.dart';
+import 'tily_profile.dart';
+import 'tily_theme.dart';
+import 'tily_update_ui.dart';
+import 'tily_vault.dart';
 
 class ExpenseSettings extends StatelessWidget {
   const ExpenseSettings({
     super.key,
     required this.preferences,
     required this.onRemoveSamples,
+    required this.categories,
+    required this.onCategoriesChanged,
     this.account,
-    this.onWebSignOut,
+    this.onSignOut,
+    this.onProfileSaved,
   });
 
   final AppPreferences? preferences;
   final VoidCallback? onRemoveSamples;
   final TiLySession? account;
-  final Future<void> Function()? onWebSignOut;
+  final Future<void> Function()? onSignOut;
+  final ValueChanged<TiLyUser>? onProfileSaved;
+  final List<ExpenseCategory> categories;
+  final ValueChanged<List<ExpenseCategory>> onCategoriesChanged;
 
   Future<void> _change(
     BuildContext context,
@@ -27,24 +40,93 @@ class ExpenseSettings extends StatelessWidget {
       await action();
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Chưa lưu được cài đặt.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Chưa lưu được. Bạn thử lại nhé.')),
+        );
       }
     }
   }
+
+  void _open(BuildContext context, Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
     final settings = preferences;
     final member = account;
-    final connection = settings?.connection;
-    final cloud = connection != null || member != null || onWebSignOut != null;
-    final signOut = onWebSignOut ?? (settings?.disconnect);
+    final heading = Theme.of(context).textTheme.titleLarge;
+    final signOut = onSignOut;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
-        Text('Hiển thị', style: Theme.of(context).textTheme.titleLarge),
+        if (member != null) ...[
+          ListTile(
+            leading: CircleAvatar(
+              child: Text(member.user.name.characters.first.toUpperCase()),
+            ),
+            title: Text(member.user.name),
+            subtitle: Text(
+              member.user.isAdmin ? 'Quản trị viên' : 'Thành viên',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _open(
+              context,
+              TiLyProfile(session: member, onSaved: onProfileSaved!),
+            ),
+          ),
+          const Divider(),
+          Text('Tiện ích', style: heading),
+          ListTile(
+            leading: const Icon(Icons.label_outline),
+            title: const Text('Danh mục chi tiêu'),
+            onTap: () => _open(
+              context,
+              ExpenseCategories(
+                initial: categories,
+                client: member.client,
+                onChanged: onCategoriesChanged,
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.password_outlined),
+            title: const Text('Kho mật khẩu'),
+            subtitle: kIsWeb
+                ? const Text('Mở TiLy trên điện thoại để dùng kho')
+                : null,
+            onTap: kIsWeb
+                ? null
+                : () => _open(context, TiLyVault(session: member)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.library_music_outlined),
+            title: const Text('Thư viện nhạc'),
+            onTap: () => _open(context, TiLyMusic(user: member.user)),
+          ),
+          const Divider(),
+        ],
+        Text('Giao diện', style: heading),
+        if (settings != null) ...[
+          const SizedBox(height: 12),
+          SegmentedButton<ThemeMode>(
+            segments: const [
+              ButtonSegment(value: ThemeMode.system, label: Text('Hệ thống')),
+              ButtonSegment(value: ThemeMode.light, label: Text('Sáng')),
+              ButtonSegment(value: ThemeMode.dark, label: Text('Tối')),
+            ],
+            selected: {settings.themeMode},
+            onSelectionChanged: (value) =>
+                _change(context, () => settings.setThemeMode(value.single)),
+          ),
+          const SizedBox(height: 16),
+          const Text('Màu chủ đạo'),
+          const SizedBox(height: 8),
+          TiLySwatches(
+            selected: settings.accent,
+            onSelect: (color) =>
+                _change(context, () => settings.setAccent(color)),
+          ),
+        ],
         SwitchListTile(
           title: const Text('Mở app vào Lịch'),
           value: settings?.openCalendar ?? false,
@@ -61,57 +143,18 @@ class ExpenseSettings extends StatelessWidget {
               : (value) =>
                     _change(context, () => settings.setShowSharedTotal(value)),
         ),
-        const Divider(),
-        Text(
-          'Tài khoản và dữ liệu',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        ListTile(
-          leading: Icon(
-            cloud ? Icons.cloud_done_outlined : Icons.phone_android_rounded,
-          ),
-          title: Text(
-            member?.user.username ??
-                (cloud ? 'Sổ gia đình' : 'Lưu trên thiết bị'),
-          ),
-          subtitle: Text(
-            member != null
-                ? (member.user.isAdmin ? 'Quản trị viên' : 'Thành viên')
-                : (cloud
-                      ? 'Đang dùng mã gia đình cũ'
-                      : 'Chỉ xem được trên máy này'),
-          ),
-        ),
-        if (settings?.allowCloud == true)
-          ListTile(
-            leading: const Icon(Icons.login),
-            title: Text(member == null ? 'Đăng nhập TiLy' : 'Đổi tài khoản'),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (routeContext) => TiLySignIn(
-                  initialUrl: connection?.url,
-                  onSignIn: (session) async {
-                    await settings!.signIn(session);
-                    if (routeContext.mounted) Navigator.pop(routeContext);
-                  },
-                ),
-              ),
-            ),
-          ),
         if (member != null) ...[
+          const Divider(),
+          Text('Tài khoản', style: heading),
           if (member.user.isAdmin)
             ListTile(
               leading: const Icon(Icons.admin_panel_settings_outlined),
               title: const Text('Quản trị tài khoản'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => TiLyAdmin(session: member),
-                ),
-              ),
+              onTap: () => _open(context, TiLyAdmin(session: member)),
             ),
           ListTile(
             leading: const Icon(Icons.key_outlined),
-            title: const Text('Đổi mật khẩu'),
+            title: const Text('Đổi mật khẩu đăng nhập'),
             onTap: () async {
               final changed = await showDialog<bool>(
                 context: context,
@@ -122,17 +165,14 @@ class ExpenseSettings extends StatelessWidget {
               }
             },
           ),
-        ],
-        if (cloud && signOut != null)
-          ListTile(
-            leading: const Icon(Icons.logout),
-            title: Text(
-              member == null && onWebSignOut == null
-                  ? 'Quay về sổ trên thiết bị'
-                  : 'Đăng xuất',
+          if (signOut != null)
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Đăng xuất'),
+              onTap: () => _change(context, signOut),
             ),
-            onTap: () => _change(context, signOut),
-          ),
+        ],
+        const TiLyUpdateTile(),
         if (onRemoveSamples != null)
           ListTile(
             leading: const Icon(Icons.delete_sweep_outlined),

@@ -4,10 +4,10 @@ App Flutter cho iPhone và Android. Xem tổng theo tháng hoặc chạm ngày t
 
 - Khi thêm khoản chi, nhập **25** để lưu **25.000 ₫**, hoặc **25,5** để lưu **25.500 ₫**. App lưu số tiền theo đồng Việt Nam. Cờ **Chi chung** đánh dấu khoản chung và tổng tháng vẫn tính cả khoản.
 - Ngày mặc định là hôm nay. Thứ và tháng được tính tự động từ ngày.
-- Khi cài lần đầu, app nạp 7 khoản chi giả lập. Chuyển tới **tháng 12/2026** để xem 5 khoản mẫu, tổng **390.000 ₫**, hoặc **tháng 11/2026** để xem 2 khoản còn lại. Menu **Xóa dữ liệu mẫu** chỉ xóa các khoản được nạp sẵn, kể cả khoản mẫu đã sửa.
-- Android/iOS lưu bằng SQLite khi dùng sổ trên thiết bị. Muốn dùng chung dữ liệu, kết nối sổ gia đình qua ASP.NET Core và PostgreSQL trong Cài đặt.
-- Bản web chạy ở địa chỉ gốc của API trên Render. Mở link, nhập mã gia đình rồi dùng cùng dữ liệu với Android. Trên iPhone có thể thêm Bumiti vào màn hình chính từ Safari.
-- Backend, cách nhập dữ liệu gốc và đồng bộ báo cáo sang Sheets có trong [hướng dẫn cấu hình](CAU-HINH-DB.md). Xem [khởi tạo tài khoản và quản trị TiLy](TAI-KHOAN-TILY.md) cho bản 1.2.
+- Đăng nhập bằng tài khoản TiLy để dùng hai sổ chi tiêu chung trên Android, iOS hoặc web.
+- Trong **Cài đặt**, chọn chế độ sáng, tối hoặc theo hệ thống, và đổi màu chủ đạo. Mở **Danh mục chi tiêu** để quản lý nhãn và màu.
+- Bản Android/iOS có kho mật khẩu trên thiết bị, tải MP3 từ URL trực tiếp, nhập MP3 và phát tệp đã lưu. Thư viện nhạc cũng lưu được liên kết YouTube để mở lại.
+- Xem [khởi tạo tài khoản và quản trị TiLy](TAI-KHOAN-TILY.md) và [cấu hình backend](CAU-HINH-DB.md).
 
 ## Bàn giao build
 
@@ -33,8 +33,13 @@ File APK nằm ở `build/app/outputs/flutter-apk/app-debug.apk`. Tên package l
 flutter run
 ```
 
-Để cài máy thật hoặc phát hành, mở `ios/Runner.xcworkspace` trên Xcode và chọn **Signing & Capabilities → Team** cho target Runner. Bundle ID mặc định là `com.bumiti.bumitiExpenses`. Đổi sang Bundle ID thuộc Apple Developer team của người build nếu cần, sau đó build bằng `flutter build ipa`. Không cần tài khoản Render, Neon hoặc Google Sheets để chạy bản này.
+Để cài máy thật hoặc phát hành, mở `ios/Runner.xcworkspace` trên Xcode và chọn **Signing & Capabilities → Team** cho target Runner. Bundle ID mặc định là `com.bumiti.bumitiExpenses`. Đổi sang Bundle ID thuộc Apple Developer team của người build nếu cần, sau đó build bằng `flutter build ipa`. Ứng dụng cần máy chủ TiLy để xác thực tài khoản và tải sổ.
 
-Có thể thêm `--dart-define=SEED_SAMPLE_DATA=false` vào lệnh build/run nếu muốn cài mới với sổ trống. Tùy chọn chỉ áp dụng khi SQLite được tạo lần đầu.
+Dockerfile đóng gói Flutter Web cùng backend để đăng nhập qua cùng tên miền. Xem [cách mở và cập nhật bản web trên iPhone](CAU-HINH-DB.md#5-dùng-tily-web-trên-iphone).
 
-Xem thử giao diện với dữ liệu giả lập trên Chrome bằng `flutter run -d chrome`. Dockerfile đóng gói bản Flutter Web đã build cùng backend. Xem [cách mở và cập nhật bản web trên iPhone](CAU-HINH-DB.md#5-dùng-tily-web-trên-iphone).
+
+## Cập nhật TiLy
+
+TiLy tự kiểm tra phiên bản khi mở app. Bạn cũng có thể vào **Cài đặt → Kiểm tra cập nhật**. Android tải APK chính thức từ GitHub Releases, xác minh tệp và mở trình cài đặt để bạn bấm xác nhận. Lần đầu, Android có thể yêu cầu cấp quyền cài ứng dụng cho TiLy. Bản web kiểm tra phiên bản đang triển khai và cho phép tải lại trang để cập nhật.
+
+Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v1.3.2 và tên APK tương ứng TiLy-Android-1.3.2.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.

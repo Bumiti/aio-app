@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM alpine:3.23 AS web
 # The web bundle is built from the source commit recorded on its release tag.
-ADD --checksum=sha256:440617b14dc8e1a231a8e0ff355fd0a6ac0567949174b8c0665098ee5554b9b5 https://github.com/Bumiti/aio-app/releases/download/v1.2.1/TiLy-Web-1.2.1.tar.gz /tmp/bumiti-web.tar.gz
+ADD --checksum=sha256:f83c42ae1e7ae19489029a401c582f2b266345cf0e513527973f25bfc391f6aa https://github.com/Bumiti/aio-app/releases/download/v1.3.1/TiLy-Web-1.3.1.tar.gz /tmp/bumiti-web.tar.gz
 RUN mkdir /web && tar -xzf /tmp/bumiti-web.tar.gz -C /web && test -f /web/index.html
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

@@ -1,0 +1,182 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'app_preferences.dart';
+import 'cloud_expense_store.dart';
+import 'expense_home.dart';
+import 'tily_account.dart';
+import 'tily_sign_in.dart';
+
+class TiLySessionHome extends StatefulWidget {
+  const TiLySessionHome({super.key, required this.preferences});
+  final AppPreferences preferences;
+
+  @override
+  State<TiLySessionHome> createState() => _TiLySessionHomeState();
+}
+
+class _TiLySessionHomeState extends State<TiLySessionHome>
+    with WidgetsBindingObserver {
+  TiLySession? _session;
+  CloudExpenseStore? _store;
+  bool _starting = true;
+  bool _failed = false;
+  bool _checking = false;
+  bool _signingOut = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _restore();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _restore() async {
+    setState(() {
+      _starting = true;
+      _failed = false;
+    });
+    try {
+      final client = await widget.preferences.storedClient();
+      if (client != null) {
+        final user = await client.me();
+        if (mounted) _start(TiLySession(user, client));
+      }
+    } on TiLyAccountError catch (error) {
+      if (error.status == 401) {
+        await widget.preferences.forget();
+      } else if (mounted) {
+        setState(() => _failed = true);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  void _start(TiLySession session) {
+    final client = TiLyAccountClient(
+      url: session.client.url,
+      token: session.client.token,
+      onExpired: _expire,
+    );
+    final store = kIsWeb
+        ? CloudExpenseStore.web(onExpired: _expire)
+        : CloudExpenseStore(
+            CloudConnection(client.url!, client.token!),
+            onExpired: _expire,
+          );
+    setState(() {
+      _session = TiLySession(session.user, client);
+      _store = store;
+    });
+  }
+
+  void _expire() {
+    if (_signingOut || !mounted || _session == null) return;
+    _signOut(revoke: false);
+  }
+
+  Future<void> _signOut({bool revoke = true}) async {
+    if (_signingOut) return;
+    _signingOut = true;
+    final client = _session?.client;
+    try {
+      if (revoke && client != null) {
+        try {
+          await client.logout();
+        } catch (_) {
+          if (kIsWeb) rethrow;
+        }
+      }
+      await widget.preferences.forget();
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() {
+        _session = null;
+        _store = null;
+      });
+    } finally {
+      _signingOut = false;
+    }
+  }
+
+  void _updateUser(TiLyUser user) {
+    if (mounted && _session?.user.id == user.id) {
+      setState(() => _session = TiLySession(user, _session!.client));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshSession();
+  }
+
+  Future<void> _refreshSession() async {
+    final session = _session;
+    if (session == null || _checking) return;
+    _checking = true;
+    try {
+      final user = await session.client.me();
+      if (identical(_session, session)) _updateUser(user);
+    } catch (_) {
+      // The client handles expired sessions. A temporary outage can be retried.
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_starting) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_failed) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Chưa kiểm tra được phiên TiLy.'),
+              TextButton(onPressed: _restore, child: const Text('Thử lại')),
+              TextButton(
+                onPressed: () async {
+                  await widget.preferences.forget();
+                  if (mounted) setState(() => _failed = false);
+                },
+                child: const Text('Đăng nhập lại'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final session = _session;
+    if (session == null) {
+      return TiLySignIn(
+        web: kIsWeb,
+        initialUrl: widget.preferences.server,
+        onSignIn: (session) async {
+          final user = await session.client.me();
+          await widget.preferences.remember(session.client);
+          if (mounted) _start(TiLySession(user, session.client));
+        },
+      );
+    }
+    return ExpenseHome(
+      key: ValueKey(session.user.id),
+      store: _store!,
+      preferences: widget.preferences,
+      account: session,
+      onSignOut: _signOut,
+      onProfileSaved: _updateUser,
+    );
+  }
+}
