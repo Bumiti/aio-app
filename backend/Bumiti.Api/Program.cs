@@ -46,6 +46,12 @@ if (args is ["--import", var seedPath])
 var requireAccounts = builder.Configuration.GetValue("TiLy:RequireUserAuth", true);
 var familyKey = ReadKey("Bumiti:FamilyKey", required: !requireAccounts);
 var exportKey = ReadKey("Bumiti:ExportKey", required: false);
+builder.Services.AddHttpClient<YouTubeMetadata>(client =>
+{
+    client.BaseAddress = new Uri("https://www.youtube.com/");
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.MaxResponseContentBufferSize = 32 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

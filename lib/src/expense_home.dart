@@ -427,6 +427,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   Widget build(BuildContext context) {
     final canWrite = !_loading && !_failed && !_mutating;
     final isSettings = _page == _Page.settings;
+    final compact = MediaQuery.sizeOf(context).width < 360;
     final Widget page;
     if (isSettings) {
       page = ExpenseSettings(
@@ -510,7 +511,12 @@ class _ExpenseHomeState extends State<ExpenseHome> {
         children: [
           if (!isSettings && canWrite)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+              padding: EdgeInsets.fromLTRB(
+                compact ? 12 : 20,
+                6,
+                compact ? 12 : 20,
+                6,
+              ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 600),
                 child: SizedBox(
@@ -530,6 +536,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               ),
             ),
           NavigationBar(
+            height: compact ? 64 : null,
             selectedIndex: _page.index,
             onDestinationSelected: (index) => _selectPage(_Page.values[index]),
             destinations: [
@@ -706,49 +713,70 @@ class _ExpenseTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  flex: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        expense.title,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        '${category.label} · ${expense.book.label}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      if (expense.note.isNotEmpty)
-                        Text(
-                          expense.note,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  flex: 2,
-                  fit: FlexFit.tight,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        vnd(expense.amountVnd),
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      if (expense.shared)
-                        Text(
-                          'Chi chung',
-                          textAlign: TextAlign.end,
-                          style: TextStyle(color: colors.primary, fontSize: 11),
-                        ),
-                    ],
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final detail = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            expense.title,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            '${category.label} · ${expense.book.label}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          if (expense.note.isNotEmpty)
+                            Text(
+                              expense.note,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
+                      );
+                      final wide =
+                          constraints.maxWidth >= 220 &&
+                          MediaQuery.textScalerOf(context).scale(14) <= 17;
+                      final amount = Column(
+                        crossAxisAlignment: wide
+                            ? CrossAxisAlignment.end
+                            : CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vnd(expense.amountVnd),
+                            textAlign: wide ? TextAlign.end : TextAlign.start,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          if (expense.shared)
+                            Text(
+                              'Chi chung',
+                              style: TextStyle(
+                                color: colors.primary,
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      );
+                      return wide
+                          ? Row(
+                              children: [
+                                Expanded(flex: 3, child: detail),
+                                const SizedBox(width: 8),
+                                Expanded(flex: 2, child: amount),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                detail,
+                                const SizedBox(height: 3),
+                                amount,
+                              ],
+                            );
+                    },
                   ),
                 ),
                 PopupMenuButton<String>(

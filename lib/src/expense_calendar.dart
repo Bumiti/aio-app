@@ -28,6 +28,9 @@ class ExpenseCalendar extends StatelessWidget {
     final days = DateUtils.getDaysInMonth(first.year, first.month);
     final offset = first.weekday - 1;
     final colors = Theme.of(context).colorScheme;
+    final dayHeight = MediaQuery.textScalerOf(context).scale(14) > 22
+        ? 58.0
+        : 48.0;
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
@@ -84,6 +87,7 @@ class ExpenseCalendar extends StatelessWidget {
                         week * 7 + weekday - offset + 1,
                         days,
                         colors,
+                        dayHeight,
                       ),
                     ),
                 ],
@@ -106,8 +110,9 @@ class ExpenseCalendar extends StatelessWidget {
     int number,
     int numberOfDays,
     ColorScheme colors,
+    double height,
   ) {
-    if (number < 1 || number > numberOfDays) return const SizedBox(height: 48);
+    if (number < 1 || number > numberOfDays) return SizedBox(height: height);
     final date = DateTime(first.year, first.month, number);
     final active = DateUtils.isSameDay(date, selected);
     final total = totals[date];
@@ -123,7 +128,7 @@ class ExpenseCalendar extends StatelessWidget {
         onTap: () => onSelect(date),
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          height: 48,
+          height: height,
           margin: const EdgeInsets.all(2),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
@@ -132,11 +137,16 @@ class ExpenseCalendar extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                '$number',
-                style: TextStyle(
-                  color: active ? colors.onPrimary : colors.onSurface,
-                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$number',
+                    style: TextStyle(
+                      color: active ? colors.onPrimary : colors.onSurface,
+                      fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
                 ),
               ),
               if (total != null)

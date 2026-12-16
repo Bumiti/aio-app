@@ -7,6 +7,7 @@ import 'expense_categories.dart';
 import 'tily_account.dart';
 import 'tily_admin.dart';
 import 'tily_music.dart';
+import 'tily_files.dart';
 import 'tily_profile.dart';
 import 'tily_theme.dart';
 import 'tily_update_ui.dart';
@@ -56,6 +57,9 @@ class ExpenseSettings extends StatelessWidget {
     final member = account;
     final heading = Theme.of(context).textTheme.titleLarge;
     final signOut = onSignOut;
+    final compact =
+        MediaQuery.sizeOf(context).width < 380 ||
+        MediaQuery.textScalerOf(context).scale(14) > 17;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
@@ -101,23 +105,48 @@ class ExpenseSettings extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.library_music_outlined),
             title: const Text('Thư viện nhạc'),
-            onTap: () => _open(context, TiLyMusic(user: member.user)),
+            onTap: () => _open(context, TiLyMusic(session: member)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_copy_outlined),
+            title: const Text('Tệp và ảnh'),
+            onTap: () => _open(context, TiLyFiles(user: member.user)),
           ),
           const Divider(),
         ],
         Text('Giao diện', style: heading),
         if (settings != null) ...[
           const SizedBox(height: 12),
-          SegmentedButton<ThemeMode>(
-            segments: const [
-              ButtonSegment(value: ThemeMode.system, label: Text('Hệ thống')),
-              ButtonSegment(value: ThemeMode.light, label: Text('Sáng')),
-              ButtonSegment(value: ThemeMode.dark, label: Text('Tối')),
-            ],
-            selected: {settings.themeMode},
-            onSelectionChanged: (value) =>
-                _change(context, () => settings.setThemeMode(value.single)),
-          ),
+          if (compact)
+            DropdownButtonFormField<ThemeMode>(
+              initialValue: settings.themeMode,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Chế độ hiển thị'),
+              items: const [
+                DropdownMenuItem(
+                  value: ThemeMode.system,
+                  child: Text('Hệ thống'),
+                ),
+                DropdownMenuItem(value: ThemeMode.light, child: Text('Sáng')),
+                DropdownMenuItem(value: ThemeMode.dark, child: Text('Tối')),
+              ],
+              onChanged: (mode) {
+                if (mode != null) {
+                  _change(context, () => settings.setThemeMode(mode));
+                }
+              },
+            )
+          else
+            SegmentedButton<ThemeMode>(
+              segments: const [
+                ButtonSegment(value: ThemeMode.system, label: Text('Hệ thống')),
+                ButtonSegment(value: ThemeMode.light, label: Text('Sáng')),
+                ButtonSegment(value: ThemeMode.dark, label: Text('Tối')),
+              ],
+              selected: {settings.themeMode},
+              onSelectionChanged: (value) =>
+                  _change(context, () => settings.setThemeMode(value.single)),
+            ),
           const SizedBox(height: 16),
           const Text('Màu chủ đạo'),
           const SizedBox(height: 8),

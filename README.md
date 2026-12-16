@@ -9,6 +9,12 @@ App Flutter cho iPhone và Android. Xem tổng theo tháng hoặc chạm ngày t
 - Bản Android/iOS có kho mật khẩu trên thiết bị, tải MP3 từ URL trực tiếp, nhập MP3 và phát tệp đã lưu. Thư viện nhạc cũng lưu được liên kết YouTube để mở lại.
 - Xem [khởi tạo tài khoản và quản trị TiLy](TAI-KHOAN-TILY.md) và [cấu hình backend](CAU-HINH-DB.md).
 
+## Nhạc, tệp và ảnh
+
+Trong **Cài đặt → Thư viện nhạc**, chọn **Dán liên kết** để TiLy lấy tên video, kênh và ảnh YouTube. Dùng menu của bài để đổi tên, xếp vào album hoặc gắn MP3.
+
+Mở **Cài đặt → Tệp và ảnh** trong ứng dụng điện thoại để tạo thư mục con, nhập nhiều mục, xem ảnh, đổi tên, chuyển thư mục hoặc chia sẻ. Mục đã nhập là bản sao lưu riêng theo tài khoản trên thiết bị.
+
 ## Bàn giao build
 
 Dự án được tạo với **Flutter 3.50.3 / Dart 3.14.3**. Giải nén, mở terminal tại thư mục có `pubspec.yaml`, rồi chạy:

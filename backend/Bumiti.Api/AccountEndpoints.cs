@@ -64,6 +64,21 @@ internal static class AccountEndpoints
                 ? Results.NoContent() : Results.StatusCode(403);
         }).RequireRateLimiting("account-login");
 
+        account.MapGet("/youtube/{id}", async (
+            string id, HttpRequest request, YouTubeMetadata youtube, CancellationToken ct) =>
+        {
+            if (await store.Authenticate(Token(request), ct) is null) return Results.Unauthorized();
+            if (!YouTubeMetadata.ValidId(id)) return Results.BadRequest();
+            try
+            {
+                var preview = await youtube.Fetch(id, ct);
+                return preview is null ? Results.NotFound() : Results.Ok(preview);
+            }
+            catch (HttpRequestException) { return Results.StatusCode(502); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.StatusCode(504); }
+            catch (System.Text.Json.JsonException) { return Results.StatusCode(502); }
+        });
+
         var categories = account.MapGroup("/categories");
         categories.AddEndpointFilter(async (context, next) =>
             await store.Authenticate(Token(context.HttpContext.Request), context.HttpContext.RequestAborted) is null

@@ -153,6 +153,9 @@ class TiLyAccountClient {
             as Map<String, dynamic>,
       );
 
+  Future<Map<String, dynamic>> youtubePreview(String id) async =>
+      await _send('GET', 'youtube/$id') as Map<String, dynamic>;
+
   Future<void> logout() async {
     await _send('DELETE', 'session');
   }
