@@ -28,7 +28,7 @@ class _TiLyUpdateGateState extends State<TiLyUpdateGate>
 
   bool get _supported => kIsWeb
       ? const String.fromEnvironment('TILY_BUILD_VERSION').isNotEmpty
-      : defaultTargetPlatform == TargetPlatform.android;
+      : !kDebugMode && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
