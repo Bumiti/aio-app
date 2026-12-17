@@ -4,13 +4,14 @@ import 'aio_ui.dart';
 import 'app_preferences.dart';
 import 'expense.dart';
 import 'expense_calendar.dart';
+import 'expense_feed.dart';
+import 'expense_filter_sheet.dart';
 import 'expense_form.dart';
+import 'expense_ledger.dart';
 import 'expense_settings.dart';
 import 'expense_store.dart';
 import 'tily_account.dart';
 import 'tily_theme.dart';
-
-enum _View { all, shared, personal }
 
 enum _Page {
   expenses('Chi tiêu', Icons.receipt_long_outlined),
@@ -26,6 +27,7 @@ class ExpenseHome extends StatefulWidget {
   const ExpenseHome({
     super.key,
     required this.store,
+    this.feed,
     this.preview = false,
     this.preferences,
     this.onSignOut,
@@ -35,6 +37,7 @@ class ExpenseHome extends StatefulWidget {
   });
 
   final ExpenseStore store;
+  final ExpenseFeed? feed;
   final bool preview;
   final AppPreferences? preferences;
   final Future<void> Function()? onSignOut;
@@ -47,41 +50,74 @@ class ExpenseHome extends StatefulWidget {
 }
 
 class _ExpenseHomeState extends State<ExpenseHome> {
-  List<Expense> _expenses = [];
-  List<ExpenseCategory> _categories = ExpenseCategory.values;
-  ExpenseCategory? _category;
+  late ExpenseFeed _feed;
+  ExpenseFilter _criteria = const ExpenseFilter.empty();
+  List<Expense> get _expenses => _feed.entries ?? const [];
+  List<ExpenseCategory> get _categories => _feed.categories;
+  ExpenseLedger get _ledger => _feed.ledger;
+  bool get _loading => _feed.entries == null && !_feed.failed;
+  bool get _failed => _feed.failed;
 
-  ExpenseCategory _labelFor(ExpenseCategory category) => _categories.firstWhere(
-    (item) => item == category,
-    orElse: () => category,
-  );
+  void _changed() => setState(() {});
 
-  Future<void> _reloadCategories() async {
-    final account = widget.account;
-    if (account == null) return;
-    try {
-      final changes = await account.client.categories();
-      if (mounted) _setCategories(ExpenseCategory.merge(changes));
-    } catch (_) {
-      // Core expenses are still readable when the catalogue request fails.
+  void _attach() {
+    final feed = widget.feed;
+    _feed = feed != null && feed.belongsTo(widget.store, widget.account)
+        ? feed
+        : ExpenseFeed(widget.store, widget.account);
+    _feed.addListener(_changed);
+    _feed.ensureLoaded();
+  }
+
+  void _detach(ExpenseFeed? owner) {
+    _feed.removeListener(_changed);
+    if (!identical(owner, _feed)) _feed.dispose();
+  }
+
+  @override
+  void dispose() {
+    _detach(widget.feed);
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(ExpenseHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.feed != widget.feed ||
+        !_feed.belongsTo(widget.store, widget.account)) {
+      _detach(oldWidget.feed);
+      _criteria = const ExpenseFilter.empty();
+      _book = null;
+      _view = ExpenseScope.all;
+      _attach();
     }
   }
 
-  void _setCategories(List<ExpenseCategory> categories) => setState(() {
-    _categories = categories;
-    if (_category != null && !categories.contains(_category)) _category = null;
+  Future<void> _openFilter() async {
+    final next = await showExpenseFilter(
+      context,
+      ledger: _ledger,
+      month: _month,
+      book: _book,
+      scope: _view,
+      initial: _criteria,
+    );
+    if (mounted && next != null) setState(() => _criteria = next);
+  }
+
+  void _resetFilters() => setState(() {
+    _criteria = const ExpenseFilter.empty();
+    _book = null;
+    _view = ExpenseScope.all;
   });
 
   late DateTime _month;
   late DateTime _day;
   late _Page _page;
-  _View _view = _View.all;
+  ExpenseScope _view = ExpenseScope.all;
   ExpenseBook? _book;
   bool get _personalBook => widget.account?.user.isGuest == true;
-  bool _loading = true;
-  bool _failed = false;
   bool _mutating = false;
-  bool _refreshing = false;
 
   @override
   void initState() {
@@ -92,37 +128,10 @@ class _ExpenseHomeState extends State<ExpenseHome> {
         (widget.startInCalendar ?? widget.preferences?.openCalendar ?? false)
         ? _Page.calendar
         : _Page.expenses;
-    _reload();
+    _attach();
   }
 
-  Future<void> _reload({DateTime? selectedDate}) async {
-    if (_refreshing) return;
-    _refreshing = true;
-    final catalog = _reloadCategories();
-    try {
-      final expenses = await widget.store.load();
-      await catalog;
-      final sorted = expensesByDate(expenses);
-      if (!mounted) return;
-      setState(() {
-        _expenses = sorted;
-        _loading = false;
-        _failed = false;
-        if (selectedDate != null) {
-          _setDay(selectedDate);
-          _view = _View.all;
-        }
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _failed = true;
-      });
-    } finally {
-      _refreshing = false;
-    }
-  }
+  Future<void> _reload() => _feed.refresh();
 
   void _setDay(DateTime date) {
     _day = DateUtils.dateOnly(date);
@@ -149,8 +158,11 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   }
 
   Future<void> _openForm([Expense? expense]) async {
-    if (_mutating || _refreshing) return;
+    if (_mutating) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     setState(() => _mutating = true);
+    final store = widget.store;
+    var savedBook = _book;
     try {
       final date = await Navigator.of(context).push<DateTime>(
         MaterialPageRoute(
@@ -160,12 +172,21 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             initialBook: _book ?? ExpenseBook.bumiti,
             personalBook: _personalBook,
             categories: _categories,
-            onSave: widget.store.save,
+            onSave: (entry) async {
+              await store.save(entry);
+              savedBook = entry.book;
+            },
           ),
         ),
       );
-      if (date == null || !mounted) return;
-      await _reload(selectedDate: date);
+      if (date == null || !mounted || !identical(widget.store, store)) return;
+      setState(() {
+        _setDay(date);
+        if (_book != null) _book = savedBook;
+        _view = ExpenseScope.all;
+        _criteria = const ExpenseFilter.empty();
+      });
+      await _feed.refresh(afterWrite: true);
       if (mounted) {
         _message(
           _failed ? 'Đã lưu. Kéo để tải lại danh sách.' : 'Đã lưu khoản chi',
@@ -183,7 +204,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   }
 
   Future<void> _confirmRemove({Expense? expense}) async {
-    if (_mutating || _refreshing) return;
+    if (_mutating) return;
     final allSamples = expense == null;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -214,7 +235,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
       } else {
         await widget.store.remove(expense);
       }
-      await _reload();
+      await _feed.refresh(afterWrite: true);
       if (mounted) {
         _message(allSamples ? 'Đã xóa dữ liệu mẫu' : 'Đã xóa khoản chi');
       }
@@ -292,41 +313,20 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   );
 
   Widget _content(bool canWrite) {
-    final monthly = _expenses
-        .where(
-          (expense) =>
-              expense.date.year == _month.year &&
-              expense.date.month == _month.month &&
-              (_book == null || expense.book == _book),
-        )
-        .toList();
     final calendar = _page == _Page.calendar;
-    final dayTotals = <DateTime, int>{};
-    for (final expense in monthly) {
-      dayTotals.update(
-        expense.date,
-        (amount) => amount + expense.amountVnd,
-        ifAbsent: () => expense.amountVnd,
-      );
-    }
-    final current = calendar
-        ? monthly.where((e) => DateUtils.isSameDay(e.date, _day)).toList()
-        : monthly;
-    final visible = current
-        .where(
-          (e) =>
-              (_category == null || e.category == _category) &&
-              (switch (_view) {
-                _View.all => true,
-                _View.shared => e.shared,
-                _View.personal => !e.shared,
-              }),
-        )
-        .toList();
-    final byDate = <DateTime, List<Expense>>{};
-    for (final expense in visible) {
-      (byDate[expense.date] ??= []).add(expense);
-    }
+    final matches = _ledger.select(
+      _month,
+      book: _book,
+      scope: _view,
+      filter: _criteria,
+    );
+    final byDate = calendar
+        ? <DateTime, List<Expense>>{
+            if (matches.byDay.containsKey(_day)) _day: matches.byDay[_day]!,
+          }
+        : matches.byDay;
+    final filtered = _criteria.active || _view != ExpenseScope.all;
+    final dayCount = matches.byDay[_day]?.length ?? 0;
     return RefreshIndicator(
       onRefresh: () => _reload(),
       child: ListView(
@@ -351,15 +351,45 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               trailing: const Icon(Icons.refresh),
               onTap: () => _reload(),
             ),
-          if (_category != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: InputChip(
-                label: Text(_labelFor(_category!).label),
-                onDeleted: () => setState(() => _category = null),
+          if (_criteria.active)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  if (_criteria.query.isNotEmpty)
+                    InputChip(
+                      avatar: const Icon(Icons.search, size: 18),
+                      label: Text(
+                        _criteria.query,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onDeleted: () => setState(
+                        () => _criteria = ExpenseFilter(
+                          query: '',
+                          categories: _criteria.categories,
+                        ),
+                      ),
+                    ),
+                  for (final category in _criteria.categories)
+                    InputChip(
+                      label: Text(
+                        _ledger.labelFor(category).label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onDeleted: () => setState(
+                        () => _criteria = ExpenseFilter(
+                          query: _criteria.query,
+                          categories: {..._criteria.categories}
+                            ..remove(category),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-
           if (widget.preview)
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
@@ -369,7 +399,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             ExpenseCalendar(
               month: _month,
               selected: _day,
-              totals: dayTotals,
+              totals: matches.totals,
               onSelect: (date) => setState(() => _setDay(date)),
               onMonth: _stepMonth,
               onToday: () => setState(() => _setDay(DateTime.now())),
@@ -378,9 +408,11 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           else
             _MonthSummary(
               month: _month,
-              expenses: monthly,
+              results: matches,
+              filtered: filtered,
               showShared:
                   !_personalBook &&
+                  _view == ExpenseScope.all &&
                   (widget.preferences?.showSharedTotal ?? true),
               onPrevious: _month.year == 2000 && _month.month == 1
                   ? null
@@ -415,23 +447,32 @@ class _ExpenseHomeState extends State<ExpenseHome> {
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           if (calendar)
-            Text('${current.length} khoản · ${vnd(dayTotals[_day] ?? 0)}'),
+            Text('$dayCount khoản · ${vnd(matches.totals[_day] ?? 0)}'),
           const SizedBox(height: 8),
           if (!_personalBook)
             Wrap(
               spacing: 8,
               children: [
-                _filter('Tất cả', _View.all),
-                _filter('Chi chung', _View.shared),
-                _filter('Chi riêng', _View.personal),
+                _filter('Tất cả', ExpenseScope.all),
+                _filter('Chi chung', ExpenseScope.shared),
+                _filter('Chi riêng', ExpenseScope.personal),
               ],
             ),
           const SizedBox(height: 10),
-          if (visible.isEmpty)
+          if (byDate.isEmpty) ...[
             _EmptyState(
-              monthHasEntries: current.isNotEmpty,
+              monthHasEntries: filtered || _book != null,
               calendar: calendar,
             ),
+            if (filtered || _book != null)
+              Center(
+                child: TextButton.icon(
+                  onPressed: _resetFilters,
+                  icon: const Icon(Icons.filter_alt_off_outlined),
+                  label: const Text('Xóa bộ lọc'),
+                ),
+              ),
+          ],
           for (final day in byDate.entries) ...[
             if (!calendar)
               Padding(
@@ -447,7 +488,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             for (final expense in day.value)
               _ExpenseTile(
                 expense: expense,
-                category: _labelFor(expense.category),
+                category: _ledger.labelFor(expense.category),
                 personalBook: _personalBook,
                 onEdit: canWrite ? () => _openForm(expense) : null,
                 onRemove: canWrite
@@ -473,7 +514,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           onSignOut: widget.onSignOut,
           onProfileSaved: widget.onProfileSaved,
           categories: _categories,
-          onCategoriesChanged: _setCategories,
+          onCategoriesChanged: _feed.setCategories,
           account: widget.account,
           onRemoveSamples: canWrite && _expenses.any((item) => item.isSample)
               ? () => _confirmRemove()
@@ -506,29 +547,14 @@ class _ExpenseHomeState extends State<ExpenseHome> {
         ),
         actions: [
           if (!isSettings)
-            PopupMenuButton<String>(
-              icon: Badge(
-                isLabelVisible: _category != null,
-                child: const Icon(Icons.filter_list),
+            IconButton(
+              tooltip: 'Tìm và lọc khoản chi',
+              onPressed: _loading || _mutating ? null : _openFilter,
+              icon: Badge.count(
+                isLabelVisible: _criteria.active,
+                count: _criteria.count,
+                child: const Icon(Icons.manage_search_rounded),
               ),
-              tooltip: _category == null
-                  ? 'Lọc theo danh mục'
-                  : _labelFor(_category!).label,
-              initialValue: _category?.name ?? 'all',
-              onSelected: (key) => setState(() {
-                _category = key == 'all' ? null : ExpenseCategory.byName(key);
-              }),
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: 'all',
-                  child: Text('Tất cả danh mục'),
-                ),
-                for (final category in _categories)
-                  PopupMenuItem(
-                    value: category.name,
-                    child: Text(category.label),
-                  ),
-              ],
             ),
           if (!isSettings &&
               widget.account != null &&
@@ -579,7 +605,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
     );
   }
 
-  Widget _filter(String label, _View view) => ChoiceChip(
+  Widget _filter(String label, ExpenseScope view) => ChoiceChip(
     label: Text(label),
     selected: _view == view,
     showCheckmark: false,
@@ -590,7 +616,8 @@ class _ExpenseHomeState extends State<ExpenseHome> {
 class _MonthSummary extends StatelessWidget {
   const _MonthSummary({
     required this.month,
-    required this.expenses,
+    required this.results,
+    required this.filtered,
     required this.showShared,
     required this.onPrevious,
     required this.onNext,
@@ -598,7 +625,8 @@ class _MonthSummary extends StatelessWidget {
   });
 
   final DateTime month;
-  final List<Expense> expenses;
+  final ExpenseResults results;
+  final bool filtered;
   final bool showShared;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
@@ -606,13 +634,6 @@ class _MonthSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = expenses.fold<int>(
-      0,
-      (total, item) => total + item.amountVnd,
-    );
-    final shared = expenses
-        .where((item) => item.shared)
-        .fold<int>(0, (total, item) => total + item.amountVnd);
     return AioSummary(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
@@ -646,21 +667,24 @@ class _MonthSummary extends StatelessWidget {
                 ),
               ],
             ),
-            const Text('Tổng chi', style: TextStyle(color: Colors.white)),
+            Text(
+              filtered ? 'Tổng sau lọc' : 'Tổng chi',
+              style: const TextStyle(color: Colors.white),
+            ),
             const SizedBox(height: 4),
-            AioTotal(vnd(total)),
+            AioTotal(vnd(results.total)),
             const SizedBox(height: 12),
             Wrap(
               spacing: 16,
               runSpacing: 6,
               children: [
                 Text(
-                  '${expenses.length} khoản chi',
+                  '${results.count} khoản chi',
                   style: const TextStyle(color: Color(0xffe2eeea)),
                 ),
                 if (showShared)
                   Text(
-                    'Chi chung ${vnd(shared)}',
+                    'Chi chung ${vnd(results.shared)}',
                     style: const TextStyle(color: Color(0xffe2eeea)),
                   ),
               ],

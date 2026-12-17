@@ -6,10 +6,12 @@ import 'aio_ui.dart';
 import 'app_preferences.dart';
 import 'expense.dart';
 import 'expense_categories.dart';
+import 'expense_feed.dart';
 import 'expense_form.dart';
 import 'expense_home.dart';
 import 'expense_settings.dart';
 import 'expense_store.dart';
+import 'search_text.dart';
 import 'tily_account.dart';
 import 'tily_admin.dart';
 import 'tily_files.dart';
@@ -57,35 +59,25 @@ class AioHome extends StatefulWidget {
 class _AioHomeState extends State<AioHome> {
   int _tab = 0;
   bool _hidden = false;
-  bool _failed = false;
-  int _generation = 0;
-  List<Expense>? _entries;
+  late ExpenseFeed _feed;
+  bool get _failed => _feed.failed;
+  List<ExpenseCategory> get _categories => _feed.categories;
+  void _setCategories(List<ExpenseCategory> items) =>
+      _feed.setCategories(items);
+  void _changed() => setState(() {});
   final _searchText = TextEditingController();
 
   @override
   void dispose() {
+    _feed.dispose();
     _searchText.dispose();
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    final request = ++_generation;
-    final catalog = _loadCategories(request);
-    try {
-      final entries = await widget.store.load();
-      if (mounted && request == _generation) {
-        setState(() {
-          _entries = expensesByDate(entries);
-          _failed = false;
-        });
-      }
-    } catch (_) {
-      if (mounted && request == _generation) setState(() => _failed = true);
-    }
-    await catalog;
-  }
+  Future<void> _refresh() => _feed.refresh();
 
   Future<void> _editExpense([Expense? expense]) async {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final date = await Navigator.of(context).push<DateTime>(
       MaterialPageRoute(
         builder: (_) => ExpenseForm(
@@ -99,31 +91,29 @@ class _AioHomeState extends State<AioHome> {
     if (date == null || !mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Đã lưu khoản chi')));
-    await _refresh();
+    await _feed.refresh(afterWrite: true);
   }
 
   String _query = '';
-  List<ExpenseCategory> _categories = ExpenseCategory.values;
-
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _startFeed();
   }
 
-  Future<void> _loadCategories(int request) async {
-    try {
-      final labels = await widget.account.client.categories();
-      if (mounted && request == _generation) {
-        _setCategories(ExpenseCategory.merge(labels));
-      }
-    } catch (_) {
-      // The default catalogue can still be displayed while offline.
+  void _startFeed() {
+    _feed = ExpenseFeed(widget.store, widget.account)..addListener(_changed);
+    _feed.ensureLoaded();
+  }
+
+  @override
+  void didUpdateWidget(AioHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_feed.belongsTo(widget.store, widget.account)) {
+      _feed.dispose();
+      _startFeed();
     }
   }
-
-  void _setCategories(List<ExpenseCategory> items) =>
-      setState(() => _categories = items);
 
   Iterable<_Tool> get _tools => _Tool.values.where(
     (tool) =>
@@ -135,11 +125,11 @@ class _AioHomeState extends State<AioHome> {
     final scoped = withUpdateScope(context, page);
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => scoped));
-    if (mounted && page is ExpenseHome) await _refresh();
   }
 
   void _openTool(_Tool tool) => _open(switch (tool) {
     _Tool.expenses || _Tool.calendar => ExpenseHome(
+      feed: _feed,
       store: widget.store,
       preferences: widget.preferences,
       account: widget.account,
@@ -315,7 +305,7 @@ class _AioHomeState extends State<AioHome> {
     final theme = Theme.of(context);
     final user = widget.account.user;
     final now = DateTime.now();
-    final entries = _entries;
+    final entries = _feed.entries;
     final monthly = entries?.where((e) => DateUtils.isSameMonth(e.date, now));
     final tools = _tools.where((t) => t != _Tool.admin).toList();
     final large = MediaQuery.textScalerOf(context).scale(14) > 17;
@@ -537,25 +527,9 @@ class _AioHomeState extends State<AioHome> {
     );
   }
 
-  String _normalize(String input) {
-    var text = input.toLowerCase().trim();
-    for (final group in const [
-      'aáàảãạâấầẩẫậăắằẳẵặ',
-      'eéèẻẽẹêếềểễệ',
-      'iíìỉĩị',
-      'oóòỏõọôốồổỗộơớờởỡợ',
-      'uúùủũụưứừửữự',
-      'yýỳỷỹỵ',
-      'dđ',
-    ]) {
-      text = text.replaceAll(RegExp('[$group]'), group[0]);
-    }
-    return text;
-  }
-
   Widget _search() {
     final matches = _tools.where(
-      (tool) => _normalize(tool.label).contains(_query),
+      (tool) => searchText(tool.label).contains(_query),
     );
     return ListView(
       padding: AioStyle.content,
@@ -565,7 +539,7 @@ class _AioHomeState extends State<AioHome> {
         const SizedBox(height: 16),
         TextField(
           controller: _searchText,
-          onChanged: (value) => setState(() => _query = _normalize(value)),
+          onChanged: (value) => setState(() => _query = searchText(value)),
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             hintText: 'Tên tiện ích',

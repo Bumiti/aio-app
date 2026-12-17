@@ -284,9 +284,30 @@ void main() {
       await capture('expenses');
       expect(find.byType(ExpenseHome), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
+      await tester.tap(find.byTooltip('Tìm và lọc khoản chi'));
+      await tester.pumpAndSettle();
+      if (find
+          .byKey(const ValueKey('filter-food'))
+          .hitTestable()
+          .evaluate()
+          .isEmpty) {
+        await tester.ensureVisible(find.byKey(const ValueKey('filter-food')));
+      }
+      await tester.tap(find.byKey(const ValueKey('filter-food')));
+      await tester.pumpAndSettle();
+      await capture('filter');
+      await tester.tap(find.text('Áp dụng'));
+      await capture('filtered');
+      expect(find.text('Tổng sau lọc'), findsOneWidget);
+      expect(find.text(vnd(85000)), findsWidgets);
+      expect(find.text('Cà phê sáng'), findsNothing);
       await tester.tap(find.text('Lịch'));
       await capture('calendar');
       await show('add', ExpenseForm(onSave: store.save));
+      await tester.enterText(find.byKey(const ValueKey('amount')), '25,5');
+      await tester.enterText(find.byKey(const ValueKey('title')), 'Ăn trưa');
+      await capture('amount');
+      expect(find.text('Sẽ ghi 25.500 ₫'), findsOneWidget);
       await show(
         'settings',
         Scaffold(

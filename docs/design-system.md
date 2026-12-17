@@ -26,6 +26,20 @@ Dùng sáu màu chủ đạo ở `tilyPalette` và hai chế độ sáng, tối.
 - Guest dùng sổ cá nhân, không hiện tên sổ gia đình hay chi chung. Quản trị chỉ hiện cho quản trị viên. Kho mật khẩu chỉ có trên nền tảng hỗ trợ.
 - Dữ liệu rỗng khác với lỗi kết nối. Tránh hiện số 0 khi chưa đọc được dữ liệu.
 
+## Kiểm tra luồng chi tiêu
+
+Trước khi đổi giao diện, ghi rõ người dùng muốn làm gì, điểm nào dễ sai, dữ liệu nào quyết định kết quả và cách tái hiện. Kiểm tra cả thao tác hủy, thao tác lặp và lỗi mạng. Gắn mỗi lỗi tìm được với một ca kiểm thử có thể chạy lại.
+
+| Tình huống | Hành vi cần giữ | Nơi kiểm tra |
+| --- | --- | --- |
+| Nhập 25,5 hoặc chọn mức 50k | Hiển thị 25.500 ₫ hoặc 50.000 ₫ ngay dưới ô nhập. Chọn mức tiền sẽ thay giá trị hiện có. | `ExpenseAmountField` |
+| Quay lại khi đang sửa | Hỏi trước khi bỏ dữ liệu đã thay đổi. Nếu đã sửa về giá trị ban đầu thì đóng thẳng. Giữ dữ liệu trong form khi lưu lỗi. | `ExpenseForm` |
+| Gõ từ khóa, chọn nhiều danh mục | Tìm không dấu trong nội dung, ghi chú và tên danh mục. Các từ cùng phải khớp, các danh mục được chọn theo phép hợp. Chỉ áp dụng khi bấm nút xác nhận. | `expense_filter_sheet.dart` |
+| Đọc thanh tỷ trọng | Mẫu số là tổng tháng theo sổ, chi chung hoặc riêng và từ khóa, trước khi thu hẹp theo danh mục. Mỗi dòng hiển thị cả số khoản và tiền. Tổng ở chân bảng gồm các danh mục đã chọn. | `ExpenseLedger.select` |
+| Chuyển danh sách sang lịch | Cùng một kết quả cho tổng, số khoản, ngày có dấu chấm, nhãn đọc ngày và từng dòng. Màn lịch chỉ liệt kê ngày đã chọn. | `ExpenseResults` |
+| Đọc sổ ở Home rồi mở Chi tiêu | Dùng chung `ExpenseFeed` trong phiên. Dữ liệu dưới 30 giây được dùng lại khi mở sổ. Kéo để lấy mới ngay. Sau khi ghi, tải lại và bỏ qua kết quả cũ đến trễ. | `expense_feed.dart` |
+| Đăng xuất hoặc đổi người | Hủy trạng thái cũ. Không lưu bản nháp hay chỉ mục tìm kiếm vào bộ nhớ lâu dài. Quyền xem và sửa vẫn do API kiểm tra. | `test/expense_experience_test.dart` |
+
 ## Kiểm tra trước khi duyệt
 
 Chạy từ thư mục ứng dụng với Flutter và Dart trong PATH.
@@ -36,6 +50,8 @@ flutter analyze --no-pub
 flutter test --no-pub --dart-define=AIO_PREVIEW=true
 dart tool/ui_preview.dart
 ```
+
+Trên Windows đã có dependency, chạy `./tool/check-ui.ps1` để kiểm tra code, chạy test và tạo trang duyệt khi tất cả đều qua. Có thể truyền `-Flutter` kèm đường dẫn đến `flutter.bat`.
 
 Mở `build/ui-preview/index.html`. Trang này đóng gói ảnh PNG từ Flutter widget test vào một tệp duy nhất. Dùng phím mũi tên hoặc danh sách để đổi màn hình. Dữ liệu và người dùng trong ảnh do test tạo. Một số màn con được chụp độc lập nên nút quay lại phụ thuộc cách mở.
 
