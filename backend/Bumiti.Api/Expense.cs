@@ -1,7 +1,16 @@
 using System.ComponentModel.DataAnnotations;
 
-internal record CategoryChange(string? Label, string? Color, bool Archived);
-internal record CategoryLabel(string Key, string Label, string Color, bool Archived);
+internal record CategoryChange(string? Label, string? Color, bool Archived, string? Icon = null);
+internal record CategoryLabel(string Key, string Label, string Color, bool Archived, string? Icon = null)
+{
+    private static readonly HashSet<string> Icons =
+    [
+        "label", "food", "coffee", "travel", "home", "health", "shopping",
+        "gift", "leisure", "education", "bills", "pets"
+    ];
+
+    public static bool ValidIcon(string? value) => value is null || Icons.Contains(value);
+}
 
 internal record Expense(
     Guid Id, DateOnly Date, string Title, long AmountVnd, string Category,

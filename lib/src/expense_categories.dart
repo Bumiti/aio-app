@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import 'aio_entrance.dart';
+import 'aio_ui.dart';
 import 'expense.dart';
 import 'tily_account.dart';
 import 'tily_theme.dart';
@@ -48,7 +50,7 @@ class _ExpenseCategoriesState extends State<ExpenseCategories> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 600),
         child: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: AioStyle.content,
           children: [
             FilledButton.icon(
               onPressed: _edit,
@@ -58,11 +60,9 @@ class _ExpenseCategoriesState extends State<ExpenseCategories> {
             const SizedBox(height: 16),
             for (final item in _categories)
               Card(
+                margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: item.color.withValues(alpha: 0.22),
-                    child: Icon(item.icon, color: item.color),
-                  ),
+                  leading: AioIcon(item.icon, color: item.color),
                   title: Text(item.label),
                   subtitle: item.archived
                       ? const Text('Đã ẩn khi thêm khoản chi')
@@ -94,6 +94,8 @@ class _CategoryDialogState extends State<_CategoryDialog> {
     text: colorHex(widget.category?.color ?? tilyDefaultAccent),
   );
   late bool _archived = widget.category?.archived ?? false;
+  late String? _iconKey =
+      widget.category?.iconKey ?? (widget.category == null ? 'label' : null);
   bool _busy = false;
   String? _error;
 
@@ -126,9 +128,12 @@ class _CategoryDialogState extends State<_CategoryDialog> {
       final category = ExpenseCategory(
         _key,
         name,
-        widget.category?.icon ?? Icons.label_outline,
+        ExpenseCategory.iconChoices[_iconKey]?.$2 ??
+            widget.category?.icon ??
+            Icons.label_outline,
         color,
         archived: _archived,
+        iconKey: _iconKey,
       );
       final saved = await widget.client.saveCategory(category);
       if (mounted) Navigator.pop(context, saved);
@@ -145,50 +150,71 @@ class _CategoryDialogState extends State<_CategoryDialog> {
     child: AlertDialog(
       title: Text(widget.category == null ? 'Tạo danh mục' : 'Sửa danh mục'),
       scrollable: true,
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _name,
-              enabled: !_busy,
-              maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Tên danh mục'),
-            ),
-            TiLySwatches(
-              selected: _chosenColor ?? Colors.transparent,
-              onSelect: (color) {
-                if (!_busy) setState(() => _color.text = colorHex(color));
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _color,
-              enabled: !_busy,
-              onChanged: (_) => setState(() {}),
-              maxLength: 7,
-              decoration: const InputDecoration(
-                labelText: 'Mã màu HEX',
-                counterText: '',
+      content: AioEntrance(
+        child: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _name,
+                enabled: !_busy,
+                maxLength: 40,
+                decoration: const InputDecoration(labelText: 'Tên danh mục'),
               ),
-            ),
-            if (widget.category != null)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Ẩn khi thêm khoản chi'),
-                value: _archived,
-                onChanged: _busy
-                    ? null
-                    : (value) => setState(() => _archived = value),
+              const Text('Biểu tượng'),
+              Wrap(
+                children: [
+                  for (final choice in ExpenseCategory.iconChoices.entries)
+                    IconButton(
+                      tooltip: choice.value.$1,
+                      isSelected: _iconKey == choice.key,
+                      icon: Icon(choice.value.$2),
+                      selectedIcon: Icon(
+                        choice.value.$2,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _iconKey = choice.key),
+                    ),
+                ],
               ),
-            if (_error != null)
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              const SizedBox(height: 8),
+              TiLySwatches(
+                selected: _chosenColor ?? Colors.transparent,
+                onSelect: (color) {
+                  if (!_busy) setState(() => _color.text = colorHex(color));
+                },
               ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _color,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+                maxLength: 7,
+                decoration: const InputDecoration(
+                  labelText: 'Mã màu HEX',
+                  counterText: '',
+                ),
+              ),
+              if (widget.category != null)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Ẩn khi thêm khoản chi'),
+                  value: _archived,
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() => _archived = value),
+                ),
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
         ),
       ),
       actions: [

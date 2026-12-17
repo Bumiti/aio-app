@@ -1,0 +1,333 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:bumiti_expenses/src/aio_home.dart';
+import 'package:bumiti_expenses/src/app_preferences.dart';
+import 'package:bumiti_expenses/src/expense.dart';
+import 'package:bumiti_expenses/src/expense_categories.dart';
+import 'package:bumiti_expenses/src/expense_form.dart';
+import 'package:bumiti_expenses/src/expense_home.dart';
+import 'package:bumiti_expenses/src/expense_settings.dart';
+import 'package:bumiti_expenses/src/expense_store.dart';
+import 'package:bumiti_expenses/src/tily_account.dart';
+import 'package:bumiti_expenses/src/tily_admin.dart';
+import 'package:bumiti_expenses/src/tily_file_store.dart';
+import 'package:bumiti_expenses/src/tily_files_native.dart';
+import 'package:bumiti_expenses/src/tily_music.dart';
+import 'package:bumiti_expenses/src/tily_profile.dart';
+import 'package:bumiti_expenses/src/tily_sign_in.dart';
+import 'package:bumiti_expenses/src/tily_theme.dart';
+import 'package:bumiti_expenses/src/tily_vault.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+class _RetryStore extends PreviewExpenseStore {
+  _RetryStore() : super(seedSamples: false);
+  bool fail = true;
+
+  @override
+  Future<List<Expense>> load() async {
+    if (fail) throw const FormatException('Offline');
+    return super.load();
+  }
+}
+
+class _EmptyFiles extends TiLyFileStore {
+  _EmptyFiles() : super(_account.user.id);
+
+  @override
+  Future<List<FileSystemEntity>> entries(List<String> folder) async => [];
+}
+
+class _Catalogue extends TiLyAccountClient {
+  const _Catalogue();
+  @override
+  Future<List<TiLyUser>> users() async => [
+    _account.user,
+    const TiLyUser('mock', 'LyLy', 'member', true),
+    const TiLyUser('sample', 'Guest', 'guest', false),
+  ];
+  @override
+  Future<List<ExpenseCategory>> categories() async => [];
+}
+
+const _account = TiLySession(
+  TiLyUser('00000000-0000-0000-0000-000000000001', 'Bumiti', 'admin', true),
+  _Catalogue(),
+);
+
+Future<void> _fonts() async {
+  final type = FontLoader(AioStyle.font);
+  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    type.addFont(rootBundle.load('assets/fonts/BeVietnamPro-$weight.ttf'));
+  }
+  await type.load();
+  await (FontLoader(
+    'MaterialIcons',
+  )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(_fonts);
+  testWidgets(
+    'Guest adds a private expense from Home and can recover a failed refresh',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = _RetryStore();
+      final prefs = AppPreferences();
+      addTearDown(prefs.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tilyTheme(tilyDefaultAccent, Brightness.light),
+          home: AioHome(
+            store: store,
+            account: const TiLySession(
+              TiLyUser('guest', 'Guest', 'guest', true),
+              _Catalogue(),
+            ),
+            preferences: prefs,
+            onSignOut: () async {},
+            onProfileSaved: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa tải được chi tiêu'), findsOneWidget);
+      expect(find.text(vnd(0)), findsNothing);
+      store.fail = false;
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.text(vnd(0)), findsOneWidget);
+      await tester.tap(find.text('Thêm khoản chi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sổ chi tiêu'), findsNothing);
+      expect(find.text('Chi chung'), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('amount')), '25,5');
+      await tester.enterText(find.byKey(const ValueKey('title')), 'Ăn trưa');
+      await tester.tap(find.byKey(const ValueKey('category')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ăn uống bên ngoài').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Lưu khoản chi'));
+      await tester.tap(find.text('Lưu khoản chi'));
+      await tester.pumpAndSettle();
+      expect((await store.load()).single.shared, isFalse);
+      expect(find.text(vnd(25500)), findsWidgets);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Ăn trưa'),
+        140,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Ăn trưa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sửa khoản chi'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      store.fail = true;
+      final refresh = tester
+          .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+          .show();
+      await tester.pumpAndSettle();
+      await refresh;
+      await tester.pumpAndSettle();
+      expect(find.text('Đang hiển thị dữ liệu cũ'), findsOneWidget);
+      expect(find.text(vnd(25500)), findsWidgets);
+      store.fail = false;
+      await tester.ensureVisible(find.text('Đang hiển thị dữ liệu cũ'));
+      await tester.tap(find.text('Đang hiển thị dữ liệu cũ'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đang hiển thị dữ liệu cũ'), findsNothing);
+    },
+  );
+  test('Contrast of text on actions and expense filters across accents', () {
+    double ratio(Color a, Color b) {
+      final r = (a.computeLuminance() + .05) / (b.computeLuminance() + .05);
+      return r < 1 ? 1 / r : r;
+    }
+
+    for (final accent in tilyPalette) {
+      for (final mode in Brightness.values) {
+        final theme = tilyTheme(accent, mode);
+        final c = theme.colorScheme;
+        final chip = theme.chipTheme;
+        expect(ratio(c.primary, c.onPrimary), greaterThanOrEqualTo(4.5));
+        expect(ratio(c.primary, c.surface), greaterThanOrEqualTo(4.5));
+        expect(
+          ratio(chip.labelStyle!.color!, chip.backgroundColor!),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          ratio(chip.secondaryLabelStyle!.color!, chip.secondarySelectedColor!),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    }
+  });
+  for (final mode in ['light', 'dark', 'compact']) {
+    testWidgets('All in one · $mode · screens with Vietnamese fonts', (
+      tester,
+    ) async {
+      final compact = mode == 'compact';
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = compact
+          ? const Size(320, 640)
+          : const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final oldPlatform = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = oldPlatform);
+      final prefs = AppPreferences();
+      addTearDown(prefs.dispose);
+      final store = PreviewExpenseStore(seedSamples: false);
+      final day = DateUtils.dateOnly(DateTime.now());
+      for (final item in [
+        ('Mua đồ siêu thị', 326000, ExpenseCategory.groceries),
+        ('Cà phê sáng', 35000, ExpenseCategory.coffee),
+        ('Ăn trưa', 85000, ExpenseCategory.food),
+      ]) {
+        await store.save(
+          Expense(
+            date: day,
+            title: item.$1,
+            amountVnd: item.$2,
+            category: item.$3,
+            shared: item.$2 > 100000,
+          ),
+        );
+      }
+      final key = GlobalKey();
+      Future<void> capture(String name) async {
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: name);
+        if (!const bool.fromEnvironment('AIO_PREVIEW')) return;
+        final boundary =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final picture = await boundary.toImage();
+          final png = await picture.toByteData(format: ui.ImageByteFormat.png);
+          final file = File('build/ui-preview/$name-$mode.png');
+          await file.parent.create(recursive: true);
+          await file.writeAsBytes(png!.buffer.asUint8List());
+          picture.dispose();
+        });
+      }
+
+      Future<void> show(String name, Widget page) async {
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: key,
+            child: MaterialApp(
+              key: ValueKey(name),
+              debugShowCheckedModeBanner: false,
+              theme: tilyTheme(
+                tilyDefaultAccent,
+                mode == 'dark' ? Brightness.dark : Brightness.light,
+              ),
+              locale: const Locale('vi', 'VN'),
+              supportedLocales: const [Locale('vi', 'VN')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(compact ? 1.5 : 1),
+                  disableAnimations: compact,
+                ),
+                child: child!,
+              ),
+              home: page,
+            ),
+          ),
+        );
+        await capture(name);
+      }
+
+      await show(
+        'home',
+        AioHome(
+          store: store,
+          account: _account,
+          preferences: prefs,
+          onSignOut: () async {},
+          onProfileSaved: (_) {},
+        ),
+      );
+      expect(find.text(vnd(446000)), findsOneWidget);
+      await tester.tap(find.byTooltip('Ẩn số tiền'));
+      await tester.pumpAndSettle();
+      expect(find.text(vnd(446000)), findsNothing);
+      expect(find.text('Ăn trưa'), findsNothing);
+      await tester.tap(find.text('Tìm kiếm'));
+      await capture('search');
+      await tester.enterText(find.byType(TextField), 'nhac');
+      await tester.pumpAndSettle();
+      expect(find.text('Nhạc MP3'), findsOneWidget);
+      expect(find.text('Chi tiêu'), findsNothing);
+      await tester.tap(find.text('Cá nhân'));
+      await capture('personal');
+      expect(find.text('Quản trị'), findsOneWidget);
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      final open = find.text('Chi tiêu');
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await capture('expenses');
+      expect(find.byType(ExpenseHome), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      await tester.tap(find.text('Lịch'));
+      await capture('calendar');
+      await show('add', ExpenseForm(onSave: store.save));
+      await show(
+        'settings',
+        Scaffold(
+          appBar: AppBar(title: const Text('Cài đặt')),
+          body: ExpenseSettings(
+            account: _account,
+            preferences: prefs,
+            onRemoveSamples: null,
+            showTools: false,
+            onSignOut: () async {},
+            categories: ExpenseCategory.values,
+            onCategoriesChanged: (_) {},
+          ),
+        ),
+      );
+      await show(
+        'categories',
+        ExpenseCategories(
+          initial: ExpenseCategory.values,
+          client: _account.client,
+          onChanged: (_) {},
+        ),
+      );
+      await show('profile', TiLyProfile(session: _account, onSaved: (_) {}));
+      await show('vault', const TiLyVault(session: _account));
+      await show('admin', const TiLyAdmin(session: _account));
+      await show('music', const TiLyMusic(session: _account));
+      await show('files', TiLyFiles(user: _account.user, store: _EmptyFiles()));
+      final screen = tester.element(find.byType(TiLyFiles));
+      await tester.runAsync(
+        () => precacheImage(const AssetImage('assets/tily-logo.png'), screen),
+      );
+      await show('login', TiLySignIn(onSignIn: (_, _) async {}));
+      if (compact) {
+        await tester.enterText(find.byType(TextFormField).first, 'demo');
+        tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.ensureVisible(find.text('Đăng nhập'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+}

@@ -9,8 +9,13 @@ import 'tily_update_feed.dart';
 import 'tily_update_platform.dart' as platform;
 
 class TiLyUpdateGate extends StatefulWidget {
-  const TiLyUpdateGate({super.key, required this.child});
+  const TiLyUpdateGate({
+    super.key,
+    required this.child,
+    this.androidUpdatesEnabled = true,
+  });
   final Widget child;
+  final bool androidUpdatesEnabled;
 
   @override
   State<TiLyUpdateGate> createState() => _TiLyUpdateGateState();
@@ -28,7 +33,8 @@ class _TiLyUpdateGateState extends State<TiLyUpdateGate>
 
   bool get _supported => kIsWeb
       ? const String.fromEnvironment('TILY_BUILD_VERSION').isNotEmpty
-      : !kDebugMode && defaultTargetPlatform == TargetPlatform.android;
+      : widget.androidUpdatesEnabled &&
+            defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
@@ -154,6 +160,14 @@ class _TiLyUpdateGateState extends State<TiLyUpdateGate>
   Widget build(BuildContext context) => _supported
       ? _TiLyUpdateScope(check: () => _check(manual: true), child: widget.child)
       : widget.child;
+}
+
+// Routes pushed onto the root navigator are siblings of the update gate.
+Widget withUpdateScope(BuildContext context, Widget page) {
+  final scope = context.getInheritedWidgetOfExactType<_TiLyUpdateScope>();
+  return scope == null
+      ? page
+      : _TiLyUpdateScope(check: scope.check, child: page);
 }
 
 class _TiLyUpdateScope extends InheritedWidget {

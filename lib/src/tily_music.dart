@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart' as picker;
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,10 +11,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import 'aio_phone_folders.dart';
+import 'aio_ui.dart';
 import 'tily_account.dart';
+import 'tily_item_dialogs.dart';
 import 'tily_music_files.dart';
 import 'tily_music_library.dart';
-import 'tily_item_dialogs.dart';
+import 'tily_theme.dart';
 
 class TiLyMusic extends StatefulWidget {
   const TiLyMusic({super.key, required this.session});
@@ -158,42 +161,60 @@ class _TiLyMusicState extends State<TiLyMusic> {
     );
     if (!mounted || url == null) return;
     await _perform(() async {
+      if (!musicFilesAvailable) {
+        throw const FormatException('Mở app trên điện thoại để lưu MP3.');
+      }
       final videoId = youTubeVideoId(url);
-      if (_tracks.any(
-        (item) => videoId != null ? item.videoId == videoId : item.link == url,
-      )) {
-        _message('Bài này đã có trong thư viện.');
+      final existing = _tracks
+          .where(
+            (item) =>
+                videoId != null ? item.videoId == videoId : item.link == url,
+          )
+          .firstOrNull;
+      if (existing?.file != null) {
+        _message('Tệp MP3 đã có trong thư viện.');
         return;
       }
 
       final id = const Uuid().v4();
       if (videoId != null) {
-        final draft = MusicTrack(
-          id,
-          'Video YouTube',
-          Uri.https('www.youtube.com', '/watch', {'v': videoId}),
-          null,
-          thumbnail: Uri.https('i.ytimg.com', '/vi/$videoId/hqdefault.jpg'),
-        );
-        final track = await _youTubeInfo(draft);
-        if (!mounted) return;
-        await _write([track ?? draft, ..._tracks]);
-        if (mounted) setState(() => _album = null);
-        if (track == null) {
-          _message(
-            'Đã lưu link. Bạn có thể thử lấy lại thông tin trong menu của bài.',
-          );
-        }
-        return;
-      }
-      final track = MusicTrack(id, directMusicTitle(url), url, null);
-      if (musicFilesAvailable) {
-        await _saveMedia(track, (file) => _download(url, file));
+        final draft =
+            existing ??
+            MusicTrack(
+              id,
+              'Video YouTube',
+              Uri.https('www.youtube.com', '/watch', {'v': videoId}),
+              null,
+              thumbnail: Uri.https('i.ytimg.com', '/vi/$videoId/hqdefault.jpg'),
+            );
+        await _saveYouTube(draft);
       } else {
-        await _write([track, ..._tracks]);
+        final track =
+            existing ??
+            MusicTrack(
+              id,
+              directMusicTitle(url),
+              url,
+              null,
+              albumIds: {?_album},
+            );
+        await _saveMedia(track, (file) => _download(url, file));
       }
-      if (mounted) setState(() => _album = null);
+      _message('Đã lưu tệp MP3 vào máy.');
     });
+  }
+
+  Future<void> _saveYouTube(MusicTrack draft) async {
+    final track = (await _youTubeInfo(draft) ?? draft).edited(
+      albumIds: {...draft.albumIds, ?_album},
+    );
+    await _saveMedia(
+      track,
+      (id) => widget.session.client.downloadYouTubeMp3(
+        track.videoId!,
+        (stream) => storeMp3(widget.session.user.id, id, stream),
+      ),
+    );
   }
 
   Future<MusicTrack?> _youTubeInfo(MusicTrack track) async {
@@ -371,6 +392,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
             file.name.replaceFirst(RegExp(r'\.mp3$', caseSensitive: false), ''),
             null,
             null,
+            albumIds: {?_album},
           );
       await _saveMedia(
         track,
@@ -378,6 +400,58 @@ class _TiLyMusicState extends State<TiLyMusic> {
       );
     });
   }
+
+  String _fileName(String value, String fallback) {
+    final clean = value.replaceAll(RegExp(r'[<>:"/\\|?*]'), '_').trim();
+    return clean.isEmpty
+        ? fallback
+        : String.fromCharCodes(clean.runes.take(110));
+  }
+
+  Future<void> _saveToPhone(MusicTrack track) => _perform(() async {
+    final tree = await AioPhoneFolders.pick();
+    if (tree == null) return;
+    await AioPhoneFolders.exportMp3(
+      tree,
+      await localMusicPath(widget.session.user.id, track.file!),
+      '${_fileName(track.title, 'Bài hát')}.mp3',
+    );
+    _message('Đã lưu MP3 vào thư mục điện thoại.');
+  });
+
+  Future<void> _exportAlbum(MusicAlbum album) => _perform(() async {
+    final songs = _tracks.where(
+      (track) => track.file != null && track.albumIds.contains(album.id),
+    );
+    if (songs.isEmpty) {
+      _message('Album chưa có tệp MP3.');
+      return;
+    }
+    final tree = await AioPhoneFolders.pick();
+    if (tree == null) return;
+    final folder = await AioPhoneFolders.createAlbum(
+      tree,
+      _fileName(album.name, 'Album'),
+    );
+    if (folder == null) {
+      throw const FormatException('Chưa tạo được thư mục album.');
+    }
+    var written = 0;
+    for (final track in songs) {
+      try {
+        await AioPhoneFolders.exportMp3(
+          tree,
+          await localMusicPath(widget.session.user.id, track.file!),
+          '${_fileName(track.title, 'Bài hát')}.mp3',
+          folder: folder,
+        );
+        written++;
+      } catch (_) {
+        // Keep successful exports if another track could not be read.
+      }
+    }
+    _message('Đã lưu $written/${songs.length} tệp MP3 vào thư mục album.');
+  });
 
   Future<void> _open(MusicTrack track) async {
     final url = track.link!;
@@ -476,14 +550,18 @@ class _TiLyMusicState extends State<TiLyMusic> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 620),
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const AioLoading(label: 'Đang tải thư viện…')
               : _failed
-              ? TextButton(
-                  onPressed: _load,
-                  child: const Text('Thử tải lại thư viện'),
+              ? Center(
+                  child: SingleChildScrollView(
+                    child: AioStateView(
+                      'Chưa tải được thư viện',
+                      onRetry: _load,
+                    ),
+                  ),
                 )
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                  padding: AioStyle.content,
                   children: [
                     Wrap(
                       spacing: 8,
@@ -492,7 +570,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
                         FilledButton.icon(
                           onPressed: _busy ? null : _addLink,
                           icon: const Icon(Icons.link),
-                          label: const Text('Dán liên kết'),
+                          label: const Text('Tải MP3 từ link'),
                         ),
                         if (musicFilesAvailable)
                           OutlinedButton.icon(
@@ -506,32 +584,9 @@ class _TiLyMusicState extends State<TiLyMusic> {
                     Row(
                       children: [
                         Expanded(
-                          child: DropdownButtonFormField<String>(
-                            key: ValueKey(_album),
-                            initialValue: _album ?? '',
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Album',
-                            ),
-                            items: [
-                              const DropdownMenuItem(
-                                value: '',
-                                child: Text('Tất cả bài'),
-                              ),
-                              for (final album in _library.albums)
-                                DropdownMenuItem(
-                                  value: album.id,
-                                  child: Text(
-                                    album.name,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                            ],
-                            onChanged: _busy
-                                ? null
-                                : (value) => setState(
-                                    () => _album = value == '' ? null : value,
-                                  ),
+                          child: Text(
+                            'Album',
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
                         IconButton(
@@ -543,15 +598,22 @@ class _TiLyMusicState extends State<TiLyMusic> {
                           PopupMenuButton<String>(
                             enabled: !_busy,
                             tooltip: 'Quản lý album',
-                            onSelected: (action) => action == 'rename'
-                                ? _editAlbum(current)
-                                : _deleteAlbum(current),
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
+                            onSelected: (action) => switch (action) {
+                              'rename' => _editAlbum(current),
+                              'export' => _exportAlbum(current),
+                              _ => _deleteAlbum(current),
+                            },
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(
                                 value: 'rename',
                                 child: Text('Đổi tên album'),
                               ),
-                              PopupMenuItem(
+                              if (phoneFoldersAvailable)
+                                const PopupMenuItem(
+                                  value: 'export',
+                                  child: Text('Lưu album vào máy'),
+                                ),
+                              const PopupMenuItem(
                                 value: 'delete',
                                 child: Text('Xóa album'),
                               ),
@@ -559,13 +621,47 @@ class _TiLyMusicState extends State<TiLyMusic> {
                           ),
                       ],
                     ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Tất cả bài'),
+                          selected: current == null,
+                          onSelected: _busy
+                              ? null
+                              : (_) => setState(() => _album = null),
+                        ),
+                        for (final album in _library.albums)
+                          ChoiceChip(
+                            avatar: const Icon(Icons.folder_outlined, size: 18),
+                            label: Text(
+                              album.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            selected: album.id == _album,
+                            onSelected: _busy
+                                ? null
+                                : (_) => setState(() => _album = album.id),
+                          ),
+                      ],
+                    ),
                     if (_busy) const LinearProgressIndicator(),
                     const SizedBox(height: 12),
                     if (visible.isEmpty)
-                      Text(
-                        current == null
-                            ? 'Dán link YouTube hoặc nhập tệp MP3.'
-                            : 'Album chưa có bài.',
+                      Card(
+                        child: AioStateView(
+                          current == null
+                              ? 'Thư viện chưa có nhạc'
+                              : 'Album chưa có bài',
+                          icon: Icons.library_music_outlined,
+                          detail: current == null
+                              ? (musicFilesAvailable
+                                    ? 'Dán link YouTube hoặc nhập tệp MP3.'
+                                    : 'Dán link YouTube để thêm bài hát.')
+                              : null,
+                        ),
                       ),
                     for (final track in visible) _trackTile(track),
                   ],
@@ -576,11 +672,12 @@ class _TiLyMusicState extends State<TiLyMusic> {
   }
 
   Widget _trackTile(MusicTrack track) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
     child: ListTile(
       leading: track.thumbnail == null
-          ? Icon(track.file == null ? Icons.link : Icons.audiotrack)
+          ? AioIcon(track.file == null ? Icons.link : Icons.audiotrack)
           : ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: AioStyle.field,
               child: Image.network(
                 track.thumbnail.toString(),
                 width: 48,
@@ -615,14 +712,26 @@ class _TiLyMusicState extends State<TiLyMusic> {
             'rename' => _rename(track),
             'album' => _assignAlbum(track),
             'metadata' => _refreshTrack(track),
+            'download' => _perform(() async {
+              await _saveYouTube(track);
+              _message('Đã lưu tệp MP3 vào máy.');
+            }),
             'open' => _open(track),
             'import' => _import(track),
             'export' => _export(anchor, track),
+            'save-to-phone' => _saveToPhone(track),
             _ => _delete(track),
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'rename', child: Text('Đổi tên bài')),
             const PopupMenuItem(value: 'album', child: Text('Xếp vào album')),
+            if (musicFilesAvailable &&
+                track.videoId != null &&
+                track.file == null)
+              const PopupMenuItem(
+                value: 'download',
+                child: Text('Tải tệp MP3'),
+              ),
             if (track.videoId != null && track.channel.isEmpty)
               const PopupMenuItem(
                 value: 'metadata',
@@ -634,6 +743,11 @@ class _TiLyMusicState extends State<TiLyMusic> {
               const PopupMenuItem(value: 'import', child: Text('Gắn tệp MP3')),
             if (track.file != null)
               const PopupMenuItem(value: 'export', child: Text('Chia sẻ MP3')),
+            if (track.file != null && phoneFoldersAvailable)
+              const PopupMenuItem(
+                value: 'save-to-phone',
+                child: Text('Lưu vào thư mục điện thoại'),
+              ),
             const PopupMenuItem(value: 'delete', child: Text('Xóa')),
           ],
         ),

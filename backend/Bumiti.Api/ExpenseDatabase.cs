@@ -36,6 +36,8 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
                 guest_id uuid NOT NULL,
                 PRIMARY KEY (guest_id,key)
             );
+            ALTER TABLE tily_categories ADD COLUMN IF NOT EXISTS icon varchar(16);
+            ALTER TABLE aio_guest_categories ADD COLUMN IF NOT EXISTS icon varchar(16);
             CREATE INDEX IF NOT EXISTS aio_guest_expenses_date
                 ON aio_guest_expenses(guest_id,date DESC,updated_at DESC,id) WHERE deleted_at IS NULL;
             CREATE INDEX IF NOT EXISTS expenses_active_date
@@ -67,25 +69,31 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
 
     public async Task<List<CategoryLabel>> Categories(Guid? guestId, CancellationToken ct)
     {
-        await using var command = ScopedCommand(guestId, "SELECT key,label,color,archived FROM {categories} WHERE {scope} ORDER BY label,key");
+        await using var command = ScopedCommand(guestId, "SELECT key,label,color,archived,icon FROM {categories} WHERE {scope} ORDER BY label,key");
         await using var reader = await command.ExecuteReaderAsync(ct);
         var labels = new List<CategoryLabel>();
         while (await reader.ReadAsync(ct))
-            labels.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetBoolean(3)));
+            labels.Add(new(reader.GetString(0),reader.GetString(1),reader.GetString(2),reader.GetBoolean(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4)));
         return labels;
     }
 
-    public async Task SaveCategory(Guid? guestId, CategoryLabel category, CancellationToken ct)
+    public async Task<CategoryLabel> SaveCategory(Guid? guestId, CategoryLabel category, CancellationToken ct)
     {
         await using var command = ScopedCommand(guestId, """
-            INSERT INTO {categories}({ownerColumn}key,label,color,archived) VALUES({ownerValue}@key,@label,@color,@archived)
-            ON CONFLICT({ownerColumn}key) DO UPDATE SET label=excluded.label,color=excluded.color,archived=excluded.archived
+            INSERT INTO {categories}({ownerColumn}key,label,color,archived,icon)
+            VALUES({ownerValue}@key,@label,@color,@archived,@icon)
+            ON CONFLICT({ownerColumn}key) DO UPDATE SET label=excluded.label,color=excluded.color,
+                archived=excluded.archived,icon=COALESCE(excluded.icon,{categories}.icon)
+            RETURNING icon
             """);
         command.Parameters.AddWithValue("key",category.Key);
         command.Parameters.AddWithValue("label",category.Label);
         command.Parameters.AddWithValue("color",category.Color);
         command.Parameters.AddWithValue("archived",category.Archived);
-        await command.ExecuteNonQueryAsync(ct);
+        command.Parameters.AddWithValue("icon", NpgsqlTypes.NpgsqlDbType.Varchar,
+            (object?)category.Icon ?? DBNull.Value);
+        return category with { Icon = await command.ExecuteScalarAsync(ct) as string };
     }
 
     public async Task<bool> HasCategory(Guid? guestId, string key, CancellationToken ct)

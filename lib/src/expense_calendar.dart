@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'expense.dart';
+import 'tily_theme.dart';
 
 class ExpenseCalendar extends StatelessWidget {
   const ExpenseCalendar({
@@ -114,6 +115,7 @@ class ExpenseCalendar extends StatelessWidget {
   ) {
     if (number < 1 || number > numberOfDays) return SizedBox(height: height);
     final date = DateTime(first.year, first.month, number);
+    final today = DateUtils.isSameDay(date, DateTime.now());
     final active = DateUtils.isSameDay(date, selected);
     final total = totals[date];
     return Semantics(
@@ -126,12 +128,13 @@ class ExpenseCalendar extends StatelessWidget {
       onTap: () => onSelect(date),
       child: InkWell(
         onTap: () => onSelect(date),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AioStyle.field,
         child: Container(
           height: height,
           margin: const EdgeInsets.all(2),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AioStyle.field,
+            border: today && !active ? Border.all(color: colors.primary) : null,
             color: active ? colors.primary : Colors.transparent,
           ),
           child: Column(

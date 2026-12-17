@@ -3,6 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import 'tily_theme.dart';
 
 class ExpenseCategory {
+  static const iconChoices = <String, (String, IconData)>{
+    'label': ('Nhãn', Icons.label_outline),
+    'food': ('Ăn uống', Icons.restaurant_rounded),
+    'coffee': ('Cà phê', Icons.local_cafe_rounded),
+    'travel': ('Đi lại', Icons.directions_car_outlined),
+    'home': ('Nhà cửa', Icons.home_outlined),
+    'health': ('Sức khỏe', Icons.medical_services_outlined),
+    'shopping': ('Mua sắm', Icons.shopping_bag_outlined),
+    'gift': ('Quà tặng', Icons.card_giftcard),
+    'leisure': ('Giải trí', Icons.sports_esports_outlined),
+    'education': ('Học tập', Icons.school_outlined),
+    'bills': ('Hóa đơn', Icons.receipt_long_outlined),
+    'pets': ('Thú cưng', Icons.pets_outlined),
+  };
+
   static const food = ExpenseCategory(
     'food',
     'Ăn uống bên ngoài',
@@ -70,16 +85,19 @@ class ExpenseCategory {
     this.icon,
     this.color, {
     this.archived = false,
+    this.iconKey,
   });
 
   factory ExpenseCategory.fromJson(Map<String, dynamic> row) {
     final original = byName(row['key'] as String);
+    final iconKey = row['icon'] as String?;
     return ExpenseCategory(
       original.name,
       row['label'] as String,
-      original.icon,
+      iconChoices[iconKey]?.$2 ?? original.icon,
       Color(0xff000000 | int.parse(row['color'] as String, radix: 16)),
       archived: row['archived'] as bool,
+      iconKey: iconChoices.containsKey(iconKey) ? iconKey : null,
     );
   }
 
@@ -113,11 +131,13 @@ class ExpenseCategory {
 
   final String name;
   final bool archived;
+  final String? iconKey;
 
   Map<String, dynamic> toJson() => {
     'label': label,
     'color': colorHex(color).substring(1),
     'archived': archived,
+    if (iconKey != null) 'icon': iconKey,
   };
 
   @override
@@ -231,4 +251,19 @@ String asThousands(int amount) {
       .padLeft(3, '0')
       .replaceFirst(RegExp(r'0+$'), '');
   return '${amount ~/ 1000},$fraction';
+}
+
+/// Stable order from the server within a day. Local IDs increase on insert.
+List<Expense> expensesByDate(List<Expense> expenses) {
+  final byDate = <DateTime, List<Expense>>{};
+  for (final item in expenses) {
+    (byDate[item.date] ??= []).add(item);
+  }
+  final days = byDate.keys.toList()..sort((a, b) => b.compareTo(a));
+  for (final items in byDate.values) {
+    if (items.every((e) => e.id != null)) {
+      items.sort((a, b) => b.id!.compareTo(a.id!));
+    }
+  }
+  return [for (final day in days) ...byDate[day]!];
 }

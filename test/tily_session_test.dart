@@ -19,6 +19,7 @@ void main() {
 
     expect(find.text('Tên đăng nhập'), findsOneWidget);
     expect(find.text('Mật khẩu'), findsOneWidget);
+    expect(find.text('Lưu đăng nhập'), findsOneWidget);
     expect(find.text('Thêm khoản chi'), findsNothing);
     expect(find.text('Dùng mã gia đình cũ'), findsNothing);
   });

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'aio_ui.dart';
 import 'tily_account.dart';
 
 class TiLyFiles extends StatelessWidget {
@@ -9,11 +10,12 @@ class TiLyFiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Tệp và ảnh')),
-    body: const Center(
-      child: Padding(
-        padding: EdgeInsets.all(20),
-        child: Text(
-          'Mở ứng dụng All in one trên điện thoại để dùng thư mục tệp và ảnh trên thiết bị.',
+    body: const AioColumn(
+      child: SingleChildScrollView(
+        child: AioStateView(
+          'Tệp và ảnh trên thiết bị',
+          icon: Icons.folder_open_outlined,
+          detail: 'Mở ứng dụng All in one trên điện thoại để quản lý thư mục của bạn.',
         ),
       ),
     ),

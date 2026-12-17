@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'aio_entrance.dart';
+
 Future<String?> editTiLyName(
   BuildContext context, {
   required String title,
@@ -64,19 +66,21 @@ class _NameDialogState extends State<_NameDialog> {
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
     scrollable: true,
-    content: Form(
-      key: _form,
-      child: TextFormField(
-        controller: _name,
-        autofocus: true,
-        maxLength: 160,
-        textInputAction: TextInputAction.done,
-        onFieldSubmitted: (_) => _save(),
-        decoration: const InputDecoration(labelText: 'Tên', counterText: ''),
-        validator: (value) {
-          final name = value!.trim();
-          return name.isEmpty ? 'Nhập tên.' : widget.validate?.call(name);
-        },
+    content: AioEntrance(
+      child: Form(
+        key: _form,
+        child: TextFormField(
+          controller: _name,
+          autofocus: true,
+          maxLength: 160,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) => _save(),
+          decoration: const InputDecoration(labelText: 'Tên', counterText: ''),
+          validator: (value) {
+            final name = value!.trim();
+            return name.isEmpty ? 'Nhập tên.' : widget.validate?.call(name);
+          },
+        ),
       ),
     ),
     actions: [

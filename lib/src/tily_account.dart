@@ -115,10 +115,15 @@ class TiLyAccountClient {
     }
   }
 
-  Future<TiLySession> login(String username, String password) async {
+  Future<TiLySession> login(
+    String username,
+    String password, {
+    bool remember = true,
+  }) async {
     final result = await _send('POST', 'login', {
       'username': username,
       'password': password,
+      'remember': remember,
     }) as Map<String, dynamic>;
     final user = TiLyUser.fromJson(result['user'] as Map<String, dynamic>);
     return TiLySession(
@@ -161,6 +166,37 @@ class TiLyAccountClient {
 
   Future<Map<String, dynamic>> youtubePreview(String id) async =>
       await _send('GET', 'youtube/$id') as Map<String, dynamic>;
+
+  Future<void> downloadYouTubeMp3(
+    String id,
+    Future<void> Function(Stream<List<int>>) save,
+  ) async {
+    final client = http.Client();
+    try {
+      final endpoint = '/api/account/youtube/$id/mp3';
+      final request = http.Request(
+        'GET',
+        web ? Uri.base.resolve(endpoint) : Uri.parse('$url$endpoint'),
+      )..followRedirects = false;
+      if (web) request.headers['X-Bumiti-Web'] = '1';
+      if (token != null) request.headers['Authorization'] = 'Bearer $token';
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 95));
+      if (response.statusCode == 401) onExpired?.call();
+      if (response.statusCode != 200) {
+        throw FormatException(switch (response.statusCode) {
+          429 => 'Máy chủ đang tải bài khác. Thử lại sau.',
+          503 => 'Máy chủ chưa bật tải MP3 từ YouTube.',
+          504 => 'YouTube phản hồi quá lâu. Thử lại sau.',
+          _ => 'Chưa lấy được MP3 từ video này. Hãy thử video công khai khác.',
+        });
+      }
+      await save(response.stream);
+    } finally {
+      client.close();
+    }
+  }
 
   Future<void> logout() async {
     await _send('DELETE', 'session');

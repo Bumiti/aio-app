@@ -42,9 +42,16 @@ class AppPreferences extends ChangeNotifier {
     return stored == null ? null : TiLyAccountClient.fromStorage(stored);
   }
 
-  Future<void> remember(TiLyAccountClient client) async {
+  Future<void> remember(
+    TiLyAccountClient client, {
+    required bool keepSession,
+  }) async {
     if (kIsWeb) return;
-    await _secure.write(key: 'tily.account', value: client.toStorage());
+    if (keepSession) {
+      await _secure.write(key: 'tily.account', value: client.toStorage());
+    } else {
+      await forget();
+    }
     await _preferences.setString('tily.server', client.url!);
     server = client.url!;
   }

@@ -5,7 +5,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import 'aio_ui.dart';
 import 'tily_account.dart';
+import 'tily_theme.dart';
 
 const _privateClipboard = MethodChannel('tily/private_clipboard');
 
@@ -207,11 +209,14 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: AioStyle.content,
             children: [
               if (entries == null) ...[
-                const Text(
-                  'Nhập mật khẩu All in one để mở kho trên thiết bị này.',
+                const AioStateView(
+                  'Kho đang khóa',
+                  icon: Icons.lock_outline,
+                  detail:
+                      'Nhập mật khẩu All in one để mở kho trên thiết bị này.',
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -225,7 +230,16 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
                     labelText: 'Mật khẩu All in one',
                   ),
                 ),
-                if (_error != null) Text(_error!),
+                if (_error != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 FilledButton(
                   onPressed: _busy ? null : _unlock,
@@ -238,13 +252,14 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
                   label: const Text('Thêm mật khẩu'),
                 ),
                 if (entries.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text('Kho chưa có mật khẩu.'),
+                  const AioStateView(
+                    'Kho chưa có mật khẩu',
+                    icon: Icons.key_outlined,
                   ),
                 const SizedBox(height: 12),
                 for (final entry in entries)
                   Card(
+                    margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
                       title: Text(entry.label),
                       subtitle: entry.login.isEmpty ? null : Text(entry.login),

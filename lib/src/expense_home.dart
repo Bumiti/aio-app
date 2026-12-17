@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'aio_ui.dart';
 import 'app_preferences.dart';
 import 'expense.dart';
 import 'expense_calendar.dart';
@@ -7,6 +8,7 @@ import 'expense_form.dart';
 import 'expense_settings.dart';
 import 'expense_store.dart';
 import 'tily_account.dart';
+import 'tily_theme.dart';
 
 enum _View { all, shared, personal }
 
@@ -29,6 +31,7 @@ class ExpenseHome extends StatefulWidget {
     this.onSignOut,
     this.onProfileSaved,
     this.account,
+    this.startInCalendar,
   });
 
   final ExpenseStore store;
@@ -37,6 +40,7 @@ class ExpenseHome extends StatefulWidget {
   final Future<void> Function()? onSignOut;
   final ValueChanged<TiLyUser>? onProfileSaved;
   final TiLySession? account;
+  final bool? startInCalendar;
 
   @override
   State<ExpenseHome> createState() => _ExpenseHomeState();
@@ -84,7 +88,8 @@ class _ExpenseHomeState extends State<ExpenseHome> {
     super.initState();
     _day = DateUtils.dateOnly(DateTime.now());
     _month = DateTime(_day.year, _day.month);
-    _page = widget.preferences?.openCalendar == true
+    _page =
+        (widget.startInCalendar ?? widget.preferences?.openCalendar ?? false)
         ? _Page.calendar
         : _Page.expenses;
     _reload();
@@ -97,18 +102,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
     try {
       final expenses = await widget.store.load();
       await catalog;
-      // Keep server order for same-day entries. Local entries use newest ID first.
-      final byDate = <DateTime, List<Expense>>{};
-      for (final item in expenses) {
-        (byDate[item.date] ??= []).add(item);
-      }
-      final days = byDate.keys.toList()..sort((a, b) => b.compareTo(a));
-      for (final items in byDate.values) {
-        if (items.first.id != null) {
-          items.sort((a, b) => b.id!.compareTo(a.id!));
-        }
-      }
-      final sorted = <Expense>[for (final day in days) ...byDate[day]!];
+      final sorted = expensesByDate(expenses);
       if (!mounted) return;
       setState(() {
         _expenses = sorted;
@@ -338,8 +332,34 @@ class _ExpenseHomeState extends State<ExpenseHome> {
       child: ListView(
         key: ValueKey(_page),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: AioStyle.content,
         children: [
+          SegmentedButton<_Page>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: _Page.expenses, label: Text('Danh sách')),
+              ButtonSegment(value: _Page.calendar, label: Text('Lịch')),
+            ],
+            selected: {_page},
+            onSelectionChanged: (value) => _selectPage(value.first),
+          ),
+          const SizedBox(height: 12),
+          if (_failed)
+            ListTile(
+              title: const Text('Đang hiển thị dữ liệu cũ'),
+              subtitle: const Text('Chạm để tải lại trước khi chỉnh sửa.'),
+              trailing: const Icon(Icons.refresh),
+              onTap: () => _reload(),
+            ),
+          if (_category != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                label: Text(_labelFor(_category!).label),
+                onDeleted: () => setState(() => _category = null),
+              ),
+            ),
+
           if (widget.preview)
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
@@ -370,7 +390,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
                   : () => _stepMonth(1),
               onChoose: _pickMonth,
             ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           if (!_personalBook)
             Wrap(
               spacing: 8,
@@ -392,7 +412,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
                 ? 'Sổ cá nhân'
                 : 'Khoản chi',
             style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800),
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           if (calendar)
             Text('${current.length} khoản · ${vnd(dayTotals[_day] ?? 0)}'),
@@ -444,44 +464,45 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   Widget build(BuildContext context) {
     final canWrite = !_loading && !_failed && !_mutating;
     final isSettings = _page == _Page.settings;
-    final compact = MediaQuery.sizeOf(context).width < 360;
     final Widget page;
     if (isSettings) {
-      page = ExpenseSettings(
-        preferences: widget.preferences,
-        onSignOut: widget.onSignOut,
-        onProfileSaved: widget.onProfileSaved,
-        categories: _categories,
-        onCategoriesChanged: _setCategories,
-        account: widget.account,
-        onRemoveSamples: canWrite && _expenses.any((item) => item.isSample)
-            ? () => _confirmRemove()
-            : null,
+      page = ListenableBuilder(
+        listenable: widget.preferences ?? const AlwaysStoppedAnimation(0),
+        builder: (_, _) => ExpenseSettings(
+          preferences: widget.preferences,
+          onSignOut: widget.onSignOut,
+          onProfileSaved: widget.onProfileSaved,
+          categories: _categories,
+          onCategoriesChanged: _setCategories,
+          account: widget.account,
+          onRemoveSamples: canWrite && _expenses.any((item) => item.isSample)
+              ? () => _confirmRemove()
+              : null,
+        ),
       );
     } else if (_loading) {
-      page = const Center(child: CircularProgressIndicator());
-    } else if (_failed) {
+      page = const AioLoading(label: 'Đang tải chi tiêu…');
+    } else if (_failed && _expenses.isEmpty) {
       page = Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Chưa đọc được dữ liệu chi tiêu.'),
-            TextButton(
-              onPressed: () => _reload(),
-              child: const Text('Thử lại'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: AioStateView(
+            'Chưa tải được chi tiêu',
+            onRetry: () => _reload(),
+          ),
         ),
       );
     } else {
       page = _content(canWrite);
     }
     return Scaffold(
-      drawer: _drawer(),
+      endDrawer: _drawer(),
       appBar: AppBar(
         title: Text(
-          _page == _Page.expenses ? 'All in one' : _page.label,
-          style: const TextStyle(fontWeight: FontWeight.w800),
+          isSettings
+              ? 'Cài đặt'
+              : Navigator.canPop(context)
+              ? 'Chi tiêu'
+              : 'All in one',
         ),
         actions: [
           if (!isSettings)
@@ -509,60 +530,52 @@ class _ExpenseHomeState extends State<ExpenseHome> {
                   ),
               ],
             ),
-          if (!isSettings && widget.account != null)
+          if (!isSettings &&
+              widget.account != null &&
+              MediaQuery.sizeOf(context).width >= 380 &&
+              MediaQuery.textScalerOf(context).scale(14) < 18)
             IconButton(
               tooltip: 'Tải lại sổ chi tiêu',
-              onPressed: canWrite ? () => _reload() : null,
+              onPressed: _mutating ? null : () => _reload(),
               icon: const Icon(Icons.refresh),
             ),
+          Builder(
+            builder: (context) => IconButton(
+              tooltip: 'Mở menu chi tiêu',
+              onPressed: () => Scaffold.of(context).openEndDrawer(),
+              icon: const Icon(Icons.menu_rounded),
+            ),
+          ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: page,
-        ),
-      ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!isSettings && canWrite)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                compact ? 12 : 20,
-                6,
-                compact ? 12 : 20,
-                6,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(50),
+      body: AioColumn(child: page),
+      bottomNavigationBar: isSettings || !canWrite
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Align(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AioStyle.maxWidth - 32,
                     ),
-                    onPressed: _openForm,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text(
-                      'Thêm khoản chi',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _openForm,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Thêm khoản chi'),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          NavigationBar(
-            height: compact ? 64 : null,
-            selectedIndex: _page.index,
-            onDestinationSelected: (index) => _selectPage(_Page.values[index]),
-            destinations: [
-              for (final page in _Page.values)
-                NavigationDestination(icon: Icon(page.icon), label: page.label),
-            ],
-          ),
-        ],
-      ),
     );
   }
 
@@ -593,7 +606,6 @@ class _MonthSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final total = expenses.fold<int>(
       0,
       (total, item) => total + item.amountVnd,
@@ -601,24 +613,7 @@ class _MonthSummary extends StatelessWidget {
     final shared = expenses
         .where((item) => item.shared)
         .fold<int>(0, (total, item) => total + item.amountVnd);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          colors: [
-            Color.alphaBlend(
-              colors.primary.withValues(alpha: 0.25),
-              const Color(0xff132522),
-            ),
-            Color.alphaBlend(
-              colors.primary.withValues(alpha: 0.45),
-              const Color(0xff162a27),
-            ),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
+    return AioSummary(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
         child: Column(
@@ -651,33 +646,22 @@ class _MonthSummary extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Đã chi tháng này',
-              style: TextStyle(color: Color(0xffc1dfd0)),
-            ),
+            const Text('Tổng chi', style: TextStyle(color: Colors.white)),
             const SizedBox(height: 4),
-            Text(
-              vnd(total),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 34,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 14),
+            AioTotal(vnd(total)),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 16,
               runSpacing: 6,
               children: [
                 Text(
                   '${expenses.length} khoản chi',
-                  style: const TextStyle(color: Color(0xffc1dfd0)),
+                  style: const TextStyle(color: Color(0xffe2eeea)),
                 ),
                 if (showShared)
                   Text(
                     'Chi chung ${vnd(shared)}',
-                    style: const TextStyle(color: Color(0xffc1dfd0)),
+                    style: const TextStyle(color: Color(0xffe2eeea)),
                   ),
               ],
             ),
@@ -706,11 +690,9 @@ class _ExpenseTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(15),
-    );
+    const shape = RoundedRectangleBorder(borderRadius: AioStyle.card);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: colors.surfaceContainerLowest,
         shape: shape,
@@ -721,16 +703,8 @@ class _ExpenseTile extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(11, 10, 2, 10),
             child: Row(
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: category.color.withValues(alpha: 0.11),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(category.icon, color: category.color, size: 20),
-                ),
-                const SizedBox(width: 10),
+                AioIcon(category.icon, color: category.color, size: 40),
+                const SizedBox(width: 12),
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
@@ -769,7 +743,7 @@ class _ExpenseTile extends StatelessWidget {
                           Text(
                             vnd(expense.amountVnd),
                             textAlign: wide ? TextAlign.end : TextAlign.start,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           if (expense.shared)
                             Text(
@@ -825,29 +799,17 @@ class _ExpenseTile extends StatelessWidget {
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.monthHasEntries, required this.calendar});
-
   final bool monthHasEntries;
   final bool calendar;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 26),
-    child: Column(
-      children: [
-        Icon(
-          Icons.receipt_long_outlined,
-          size: 36,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(height: 10),
-        Text(
-          monthHasEntries
-              ? 'Không có khoản chi phù hợp'
-              : calendar
-              ? 'Ngày này chưa có khoản chi'
-              : 'Tháng này chưa có khoản chi',
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => AioStateView(
+    monthHasEntries
+        ? 'Không có khoản chi phù hợp'
+        : calendar
+        ? 'Ngày này chưa có khoản chi'
+        : 'Tháng này chưa có khoản chi',
+    icon: Icons.receipt_long_outlined,
+    detail: monthHasEntries ? 'Thử đổi bộ lọc hoặc chọn sổ khác.' : null,
   );
 }

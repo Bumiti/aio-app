@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'aio_home.dart';
+import 'aio_ui.dart';
 import 'app_preferences.dart';
 import 'cloud_expense_store.dart';
-import 'expense_home.dart';
 import 'tily_account.dart';
 import 'tily_sign_in.dart';
 
@@ -136,7 +137,9 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
   @override
   Widget build(BuildContext context) {
     if (_starting) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: AioLoading(label: 'Đang kiểm tra đăng nhập…'),
+      );
     }
     if (_failed) {
       return Scaffold(
@@ -144,8 +147,10 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Chưa kiểm tra được phiên All in one.'),
-              TextButton(onPressed: _restore, child: const Text('Thử lại')),
+              AioStateView(
+                'Chưa kiểm tra được phiên All in one.',
+                onRetry: _restore,
+              ),
               TextButton(
                 onPressed: () async {
                   await widget.preferences.forget();
@@ -163,14 +168,17 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
       return TiLySignIn(
         web: kIsWeb,
         initialUrl: widget.preferences.server,
-        onSignIn: (session) async {
+        onSignIn: (session, remember) async {
           final user = await session.client.me();
-          await widget.preferences.remember(session.client);
+          await widget.preferences.remember(
+            session.client,
+            keepSession: remember,
+          );
           if (mounted) _start(TiLySession(user, session.client));
         },
       );
     }
-    return ExpenseHome(
+    return AioHome(
       key: ValueKey((session.user.id, session.user.role)),
       store: _store!,
       preferences: widget.preferences,

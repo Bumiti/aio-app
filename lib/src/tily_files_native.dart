@@ -5,12 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as paths;
 import 'package:share_plus/share_plus.dart';
 
+import 'aio_phone_folders.dart';
+import 'aio_ui.dart';
 import 'tily_account.dart';
 import 'tily_file_store.dart';
 import 'tily_item_dialogs.dart';
+import 'tily_theme.dart';
 
 class TiLyFiles extends StatefulWidget {
-  const TiLyFiles({super.key, required this.user});
+  const TiLyFiles({super.key, required this.user, this.store});
+  final TiLyFileStore? store;
   final TiLyUser user;
 
   @override
@@ -18,7 +22,7 @@ class TiLyFiles extends StatefulWidget {
 }
 
 class _TiLyFilesState extends State<TiLyFiles> {
-  late final _store = TiLyFileStore(widget.user.id);
+  late final _store = widget.store ?? TiLyFileStore(widget.user.id);
   List<String> _folder = [];
   late Future<List<FileSystemEntity>> _entries = _store.entries(_folder);
   bool _busy = false;
@@ -217,83 +221,111 @@ class _TiLyFilesState extends State<TiLyFiles> {
     },
     child: Scaffold(
       appBar: AppBar(title: const Text('Tệp và ảnh')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: _busy ? null : () => _import(),
-                        icon: const Icon(Icons.upload_file),
-                        label: const Text('Thêm tệp'),
+      body: AioColumn(
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _busy ? null : () => _import(),
+                            icon: const Icon(Icons.upload_file),
+                            label: const Text('Thêm tệp'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => _import(images: true),
+                            icon: const Icon(
+                              Icons.add_photo_alternate_outlined,
+                            ),
+                            label: const Text('Thêm ảnh'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _busy ? null : _newFolder,
+                            icon: const Icon(Icons.create_new_folder_outlined),
+                            label: const Text('Thư mục mới'),
+                          ),
+                          if (phoneFoldersAvailable)
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => AioPhoneFolderPage(
+                                          userId: widget.user.id,
+                                        ),
+                                      ),
+                                    ),
+                              icon: const Icon(Icons.phone_android_outlined),
+                              label: const Text('Thư mục điện thoại'),
+                            ),
+                        ],
                       ),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _import(images: true),
-                        icon: const Icon(Icons.add_photo_alternate_outlined),
-                        label: const Text('Thêm ảnh'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _newFolder,
-                        icon: const Icon(Icons.create_new_folder_outlined),
-                        label: const Text('Thư mục mới'),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  if (_folder.isNotEmpty)
+                    ListTile(
+                      leading: const Icon(Icons.arrow_upward),
+                      title: Text(
+                        _folder.join(' / '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: const Text('Về thư mục cha'),
+                      onTap: _busy
+                          ? null
+                          : () => _openFolder(
+                              _folder.sublist(0, _folder.length - 1),
+                            ),
+                    ),
+                  if (_busy) const LinearProgressIndicator(),
+                ],
               ),
-              if (_folder.isNotEmpty)
-                ListTile(
-                  leading: const Icon(Icons.arrow_upward),
-                  title: Text(
-                    _folder.join(' / '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: const Text('Về thư mục cha'),
-                  onTap: _busy
-                      ? null
-                      : () =>
-                            _openFolder(_folder.sublist(0, _folder.length - 1)),
-                ),
-              if (_busy) const LinearProgressIndicator(),
-              Expanded(
-                child: FutureBuilder<List<FileSystemEntity>>(
-                  future: _entries,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting &&
-                        !snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError) {
-                      return Center(
-                        child: TextButton(
-                          onPressed: () => _openFolder(_folder),
-                          child: const Text('Thử tải lại thư mục'),
-                        ),
-                      );
-                    }
-                    final items = snapshot.data ?? const [];
-                    if (items.isEmpty) {
-                      return const Center(child: Text('Thư mục trống'));
-                    }
-                    return ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),
-                      itemCount: items.length,
-                      itemBuilder: (_, index) => _item(items[index]),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
+            ),
+            FutureBuilder<List<FileSystemEntity>>(
+              future: _entries,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
+                  return const SliverToBoxAdapter(
+                    child: AioLoading(label: 'Đang mở thư mục…'),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return SliverToBoxAdapter(
+                    child: AioStateView(
+                      'Chưa mở được thư mục',
+                      onRetry: () => _openFolder(_folder),
+                    ),
+                  );
+                }
+                final items = snapshot.data ?? const [];
+                if (items.isEmpty) {
+                  return const SliverToBoxAdapter(
+                    child: AioStateView(
+                      'Thư mục trống',
+                      icon: Icons.folder_open_outlined,
+                      detail: 'Thêm tệp, ảnh hoặc tạo thư mục mới.',
+                    ),
+                  );
+                }
+                return SliverList.builder(
+                  itemCount: items.length,
+                  itemBuilder: (_, index) => _item(items[index]),
+                );
+              },
+            ),
+          ],
         ),
       ),
     ),
@@ -307,7 +339,7 @@ class _TiLyFilesState extends State<TiLyFiles> {
       builder: (anchor) => ListTile(
         leading: image
             ? ClipRRect(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: AioStyle.field,
                 child: Image.file(
                   item as File,
                   width: 42,
@@ -320,7 +352,7 @@ class _TiLyFilesState extends State<TiLyFiles> {
                   ),
                 ),
               )
-            : Icon(
+            : AioIcon(
                 directory
                     ? Icons.folder_outlined
                     : Icons.insert_drive_file_outlined,

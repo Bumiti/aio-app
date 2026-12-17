@@ -47,6 +47,7 @@ if (args is ["--import", var seedPath])
 }
 
 var exportKey = ReadExportKey();
+builder.Services.AddSingleton<YouTubeAudio>();
 builder.Services.AddHttpClient<YouTubeMetadata>(client =>
 {
     client.BaseAddress = new Uri("https://www.youtube.com/");
@@ -59,6 +60,12 @@ builder.Services.AddRateLimiter(options =>
     options.AddFixedWindowLimiter("account-login", policy =>
     {
         policy.PermitLimit = 20;
+        policy.Window = TimeSpan.FromMinutes(1);
+        policy.QueueLimit = 0;
+    });
+    options.AddFixedWindowLimiter("music-download", policy =>
+    {
+        policy.PermitLimit = 8;
         policy.Window = TimeSpan.FromMinutes(1);
         policy.QueueLimit = 0;
     });

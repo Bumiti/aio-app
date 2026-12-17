@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'aio_ui.dart';
 import 'tily_account.dart';
+import 'tily_theme.dart';
 
 String _accountError(Object error) => error is TiLyAccountError
     ? switch (error.status) {
@@ -63,19 +65,21 @@ class _TiLyAdminState extends State<TiLyAdmin> {
           future: _users,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
+              return const AioLoading(label: 'Đang tải tài khoản…');
             }
             if (snapshot.hasError) {
               return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text(_accountError(snapshot.error!)),
+                child: SingleChildScrollView(
+                  child: AioStateView(
+                    _accountError(snapshot.error!),
+                    onRetry: _reload,
+                  ),
                 ),
               );
             }
             final users = snapshot.data!;
             return ListView(
-              padding: const EdgeInsets.all(20),
+              padding: AioStyle.content,
               children: [
                 FilledButton.icon(
                   onPressed: () => _edit(),
@@ -85,9 +89,9 @@ class _TiLyAdminState extends State<TiLyAdmin> {
                 const SizedBox(height: 16),
                 for (final user in users)
                   Card(
-                    elevation: 0,
+                    margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
-                      leading: Icon(
+                      leading: AioIcon(
                         user.isAdmin
                             ? Icons.admin_panel_settings_outlined
                             : Icons.person_outline,

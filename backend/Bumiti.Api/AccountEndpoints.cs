@@ -35,7 +35,7 @@ internal static class AccountEndpoints
             if (IsWeb(context.Request))
             {
                 var options = Cookie();
-                options.MaxAge = TimeSpan.FromDays(30);
+                if (input.Remember != false) options.MaxAge = TimeSpan.FromDays(30);
                 context.Response.Cookies.Append(CookieName, token, options);
                 return Results.Ok(new { user });
             }
@@ -81,6 +81,15 @@ internal static class AccountEndpoints
             catch (System.Text.Json.JsonException) { return Results.StatusCode(502); }
         });
 
+        account.MapGet("/youtube/{id}/mp3", async (
+            string id, HttpContext context, YouTubeAudio audio, CancellationToken ct) =>
+        {
+            if (await store.Authenticate(Token(context.Request), ct) is null)
+                return Results.Unauthorized();
+            if (!YouTubeMetadata.ValidId(id)) return Results.BadRequest();
+            return await audio.Download(id, context, ct);
+        }).RequireRateLimiting("music-download");
+
         var categories = account.MapGroup("/categories");
         categories.AddEndpointFilter(async (context, next) =>
         {
@@ -96,11 +105,11 @@ internal static class AccountEndpoints
         {
             var label = input.Label?.Trim();
             if (!Expense.ValidCategory(key) || label is not { Length: >= 1 and <= 40 } ||
-                input.Color is not { Length: 6 } color || !color.All(Uri.IsHexDigit))
+                input.Color is not { Length: 6 } color || !color.All(Uri.IsHexDigit) ||
+                !CategoryLabel.ValidIcon(input.Icon))
                 return Results.BadRequest();
-            var category = new CategoryLabel(key, label, color.ToUpperInvariant(), input.Archived);
-            await expenses.SaveCategory(Current(context).GuestId, category, ct);
-            return Results.Ok(category);
+            var category = new CategoryLabel(key, label, color.ToUpperInvariant(), input.Archived, input.Icon);
+            return Results.Ok(await expenses.SaveCategory(Current(context).GuestId, category, ct));
         });
 
         account.MapDelete("/session", async (HttpContext context, CancellationToken ct) =>

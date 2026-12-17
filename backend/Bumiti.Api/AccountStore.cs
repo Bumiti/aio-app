@@ -24,7 +24,7 @@ internal record ProfileChange(string? DisplayName, string? Email, string? Bio)
         return new ProfileChange(name, email, bio);
     }
 }
-internal record AccountCredentials(string Username, string Password);
+internal record AccountCredentials(string Username, string Password, bool? Remember = null);
 internal record NewAccount(string Username, string Password, string Role);
 internal record AccountChange(string Role, bool Active);
 internal record PasswordChange(string Password);

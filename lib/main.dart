@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/app_preferences.dart';
@@ -42,7 +43,10 @@ class BumitiApp extends StatelessWidget {
           darkTheme: tilyTheme(accent, Brightness.dark),
           home: store != null
               ? ExpenseHome(store: store!)
-              : TiLyUpdateGate(child: TiLySessionHome(preferences: settings!)),
+              : TiLyUpdateGate(
+                  androidUpdatesEnabled: !kDebugMode,
+                  child: TiLySessionHome(preferences: settings!),
+                ),
         );
       },
     );

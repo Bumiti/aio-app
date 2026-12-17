@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'aio_entrance.dart';
 import 'tily_account.dart';
+import 'tily_theme.dart';
 
 class TiLyProfile extends StatefulWidget {
   const TiLyProfile({super.key, required this.session, required this.onSaved});
@@ -58,59 +60,72 @@ class _TiLyProfileState extends State<TiLyProfile> {
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 600),
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Center(
-                child: CircleAvatar(
-                  radius: 30,
-                  child: Text(
-                    widget.session.user.name.characters.first.toUpperCase(),
+        child: AioEntrance(
+          child: Form(
+            key: _form,
+            child: ListView(
+              padding: AioStyle.content,
+              children: [
+                Center(
+                  child: CircleAvatar(
+                    radius: 32,
+                    child: Text(
+                      widget.session.user.name.characters.first.toUpperCase(),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Center(child: Text('@${widget.session.user.username}')),
-              const SizedBox(height: 24),
-              TextFormField(
-                controller: _name,
-                readOnly: _saving,
-                maxLength: 60,
-                decoration: const InputDecoration(labelText: 'Tên hiển thị'),
-                textCapitalization: TextCapitalization.words,
-                validator: (value) =>
-                    value!.trim().isEmpty ? 'Nhập tên hiển thị.' : null,
-              ),
-              TextFormField(
-                controller: _email,
-                readOnly: _saving,
-                maxLength: 120,
-                decoration: const InputDecoration(
-                  labelText: 'Email (không bắt buộc)',
+                const SizedBox(height: 12),
+                Center(
+                  child: Text(
+                    '@${widget.session.user.username}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
-                keyboardType: TextInputType.emailAddress,
-                validator: (value) =>
-                    value!.trim().isNotEmpty &&
-                        !RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(value.trim())
-                    ? 'Nhập địa chỉ email hợp lệ.'
-                    : null,
-              ),
-              TextFormField(
-                controller: _bio,
-                readOnly: _saving,
-                maxLength: 240,
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Giới thiệu'),
-              ),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: const Text('Lưu hồ sơ'),
-              ),
-            ],
+                Center(
+                  child: Text(
+                    widget.session.user.roleLabel,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                TextFormField(
+                  controller: _name,
+                  readOnly: _saving,
+                  maxLength: 60,
+                  decoration: const InputDecoration(labelText: 'Tên hiển thị'),
+                  textCapitalization: TextCapitalization.words,
+                  validator: (value) =>
+                      value!.trim().isEmpty ? 'Nhập tên hiển thị.' : null,
+                ),
+                TextFormField(
+                  controller: _email,
+                  readOnly: _saving,
+                  maxLength: 120,
+                  decoration: const InputDecoration(
+                    labelText: 'Email (không bắt buộc)',
+                  ),
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (value) =>
+                      value!.trim().isNotEmpty &&
+                          !RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(value.trim())
+                      ? 'Nhập địa chỉ email hợp lệ.'
+                      : null,
+                ),
+                TextFormField(
+                  controller: _bio,
+                  readOnly: _saving,
+                  maxLength: 240,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(labelText: 'Giới thiệu'),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: const Text('Lưu hồ sơ'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
