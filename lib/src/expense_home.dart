@@ -117,6 +117,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   ExpenseScope _view = ExpenseScope.all;
   ExpenseBook? _book;
   bool _weekly = false;
+  bool _singleDay = false;
   bool get _personalBook =>
       widget.account?.user.personalLedger == true ||
       widget.account?.user.isGuest == true;
@@ -157,7 +158,12 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           ? 'Chọn ngày muốn xem'
           : 'Chọn ngày trong tháng muốn xem',
     );
-    if (mounted && date != null) setState(() => _setDay(date));
+    if (mounted && date != null) {
+      setState(() {
+        _singleDay = true;
+        _setDay(date);
+      });
+    }
   }
 
   Future<void> _openForm([Expense? expense]) async {
@@ -325,13 +331,39 @@ class _ExpenseHomeState extends State<ExpenseHome> {
       scope: _view,
       filter: _criteria,
     );
+    final fullWeek = calendar && _weekly && !_singleDay;
+    final monday = DateTime(_day.year, _day.month, _day.day - _day.weekday + 1);
+    final dates = List.generate(
+      7,
+      (i) => DateTime(monday.year, monday.month, monday.day + i),
+    );
+    final periods = [
+      matches,
+      if (calendar && _weekly)
+        for (final offset in [-1, 1])
+          if (dates.any(
+            (day) =>
+                day.month == DateTime(_month.year, _month.month + offset).month,
+          ))
+            _ledger.select(
+              DateTime(_month.year, _month.month + offset),
+              book: _book,
+              scope: _view,
+              filter: _criteria,
+            ),
+    ];
+    final allDays = {for (final result in periods) ...result.byDay};
     final byDate = calendar
         ? <DateTime, List<Expense>>{
-            if (matches.byDay.containsKey(_day)) _day: matches.byDay[_day]!,
+            for (final day in fullWeek ? dates : [_day])
+              if (allDays.containsKey(day)) day: allDays[day]!,
           }
         : matches.byDay;
     final filtered = _criteria.active || _view != ExpenseScope.all;
-    final dayCount = matches.byDay[_day]?.length ?? 0;
+    final dayCount = byDate.values.expand((v) => v).length;
+    final periodSum = byDate.values
+        .expand((v) => v)
+        .fold<int>(0, (sum, e) => sum + e.amountVnd);
     return RefreshIndicator(
       onRefresh: () => _reload(),
       child: ListView(
@@ -405,23 +437,24 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               month: _month,
               selected: _day,
               weekly: _weekly,
-              onWeekly: (v) => setState(() => _weekly = v),
-              totals: {
-                ...matches.totals,
-                if (_weekly)
-                  for (final offset in [-1, 1])
-                    ..._ledger
-                        .select(
-                          DateTime(_month.year, _month.month + offset),
-                          book: _book,
-                          scope: _view,
-                          filter: _criteria,
-                        )
-                        .totals,
-              },
-              onSelect: (date) => setState(() => _setDay(date)),
+              onWeekly: (v) => setState(() {
+                _weekly = v;
+                _singleDay = false;
+              }),
+              onWeek: (v) => setState(() {
+                _singleDay = false;
+                _setDay(v);
+              }),
+              totals: {for (final result in periods) ...result.totals},
+              onSelect: (date) => setState(() {
+                _singleDay = !_singleDay || date != _day;
+                _setDay(date);
+              }),
               onMonth: _stepMonth,
-              onToday: () => setState(() => _setDay(DateTime.now())),
+              onToday: () => setState(() {
+                _singleDay = true;
+                _setDay(DateTime.now());
+              }),
               onChooseMonth: _pickMonth,
             )
           else
@@ -458,15 +491,21 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           const SizedBox(height: 12),
           Text(
             calendar
-                ? '${weekdayLabel(_day)} · ${dateLabel(_day)}'
+                ? fullWeek
+                      ? 'Tuần ${dateLabel(monday)} – ${dateLabel(dates.last)}'
+                      : '${weekdayLabel(_day)} · ${dateLabel(_day)}'
                 : _personalBook
                 ? 'Sổ cá nhân'
                 : 'Khoản chi',
             style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          if (calendar)
-            Text('$dayCount khoản · ${vnd(matches.totals[_day] ?? 0)}'),
+          if (calendar && _weekly && _singleDay)
+            TextButton(
+              onPressed: () => setState(() => _singleDay = false),
+              child: const Text('Xem cả tuần'),
+            ),
+          if (calendar) Text('$dayCount khoản · ${vnd(periodSum)}'),
           const SizedBox(height: 8),
           if (widget.account?.user.isGuest != true)
             Wrap(
@@ -493,7 +532,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               ),
           ],
           for (final day in byDate.entries) ...[
-            if (!calendar)
+            if (!calendar || fullWeek)
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 8),
                 child: Text(

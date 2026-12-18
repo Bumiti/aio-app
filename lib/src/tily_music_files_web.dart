@@ -12,27 +12,30 @@ Future<void> storeMp3(
   String name,
   Stream<List<int>> chunks,
 ) async {
+  final video = name.endsWith('.mp4');
   final bytes = BytesBuilder(copy: false);
   await for (final chunk in chunks.timeout(const Duration(seconds: 25))) {
-    if (bytes.length + chunk.length > 50 * 1024 * 1024) {
-      throw const FormatException('Chọn tệp MP3 tối đa 50 MB.');
+    if (bytes.length + chunk.length > (video ? 150 : 50) * 1024 * 1024) {
+      throw const FormatException('Giới hạn MP3 50 MB và MP4 150 MB.');
     }
     bytes.add(chunk);
   }
   final data = bytes.takeBytes();
-  if (data.length < 3 ||
-      !(data[0] == 73 && data[1] == 68 && data[2] == 51 ||
-          data[0] == 255 && data[1] & 0xe6 == 0xe2)) {
-    throw const FormatException('Nguồn này không trả về tệp MP3.');
+  if (video
+      ? data.length < 12 || String.fromCharCodes(data.sublist(4, 8)) != 'ftyp'
+      : data.length < 3 ||
+            !(data[0] == 73 && data[1] == 68 && data[2] == 51 ||
+                data[0] == 255 && data[1] & 0xe6 == 0xe2)) {
+    throw const FormatException('Tệp tải về sai định dạng.');
   }
   final file = web.Blob(
     [data.toJS].toJS,
-    web.BlobPropertyBag(type: 'audio/mpeg'),
+    web.BlobPropertyBag(type: video ? 'video/mp4' : 'audio/mpeg'),
   );
   final url = web.URL.createObjectURL(file);
   final link = web.HTMLAnchorElement()
     ..href = url
-    ..download = '$name.mp3';
+    ..download = video ? name : '$name.mp3';
   web.document.body!.appendChild(link);
   link.click();
   link.remove();

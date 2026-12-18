@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:video_player/video_player.dart';
+
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart' as picker;
@@ -138,9 +141,10 @@ class _TiLyMusicState extends State<TiLyMusic> {
 
   Future<void> _saveMedia(
     MusicTrack track,
-    Future<void> Function(String) save,
-  ) async {
-    final id = const Uuid().v4();
+    Future<void> Function(String) save, {
+    bool video = false,
+  }) async {
+    final id = const Uuid().v4() + (video ? '.mp4' : '');
     await save(id);
     try {
       await _write([
@@ -161,11 +165,13 @@ class _TiLyMusicState extends State<TiLyMusic> {
   }
 
   Future<void> _addLink() async {
-    final url = await showDialog<Uri>(
+    final choice = await showDialog<(Uri, bool)>(
       context: context,
       builder: (_) => const _LinkDialog(),
     );
-    if (!mounted || url == null) return;
+    if (!mounted || choice == null) return;
+    final (url, video) = choice;
+    final format = video ? "mp4" : "mp3";
     await _perform(() async {
       final videoId = youTubeVideoId(url);
       if (!musicFilesAvailable) {
@@ -175,26 +181,29 @@ class _TiLyMusicState extends State<TiLyMusic> {
           final info = await _youTubeInfo(
             MusicTrack(videoId, 'YouTube', url, null),
           );
-          await widget.session.client.downloadYouTubeMp3(
+          await widget.session.client.downloadMedia(
+            format,
             videoId,
             (stream) => storeMp3(
               widget.session.user.id,
-              _fileName(info?.title ?? videoId, 'Bài hát'),
+              _fileName(info?.title ?? videoId, 'Bài hát') +
+                  (video ? '.mp4' : ''),
               stream,
             ),
           );
         }
-        _message('Đã gửi tệp MP3 tới trình duyệt. Kiểm tra mục Tải về.');
+        _message('Đã gửi tệp tới trình duyệt. Kiểm tra mục Tải về.');
         return;
       }
       final existing = _tracks
           .where(
-            (item) =>
-                videoId != null ? item.videoId == videoId : item.link == url,
+            (item) => videoId != null
+                ? item.videoId == videoId && item.video == video
+                : item.link == url,
           )
           .firstOrNull;
       if (existing?.file != null) {
-        _message('Tệp MP3 đã có trong thư viện.');
+        _message('Tệp đã có trong thư viện.');
         return;
       }
 
@@ -209,7 +218,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
               null,
               thumbnail: Uri.https('i.ytimg.com', '/vi/$videoId/hqdefault.jpg'),
             );
-        await _saveYouTube(draft);
+        await _saveYouTube(draft, video: video);
       } else {
         final track =
             existing ??
@@ -222,20 +231,22 @@ class _TiLyMusicState extends State<TiLyMusic> {
             );
         await _saveMedia(track, (file) => _download(url, file));
       }
-      _message('Đã lưu tệp MP3 vào máy.');
+      _message('Đã lưu tệp vào máy.');
     });
   }
 
-  Future<void> _saveYouTube(MusicTrack draft) async {
+  Future<void> _saveYouTube(MusicTrack draft, {bool video = false}) async {
     final track = (await _youTubeInfo(draft) ?? draft).edited(
       albumIds: {...draft.albumIds, ?_album},
     );
     await _saveMedia(
       track,
-      (id) => widget.session.client.downloadYouTubeMp3(
+      (id) => widget.session.client.downloadMedia(
+        video ? 'mp4' : 'mp3',
         track.videoId!,
         (stream) => storeMp3(widget.session.user.id, id, stream),
       ),
+      video: video,
     );
   }
 
@@ -424,7 +435,10 @@ class _TiLyMusicState extends State<TiLyMusic> {
   }
 
   String _fileName(String value, String fallback) {
-    final clean = value.replaceAll(RegExp(r'[<>:"/\\|?*]'), '_').trim();
+    final clean = value
+        .replaceFirst(RegExp(r'\.(mp3|mp4)$', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_')
+        .trim();
     return clean.isEmpty
         ? fallback
         : String.fromCharCodes(clean.runes.take(110));
@@ -436,9 +450,9 @@ class _TiLyMusicState extends State<TiLyMusic> {
     await AioPhoneFolders.exportMp3(
       tree,
       await localMusicPath(widget.session.user.id, track.file!),
-      '${_fileName(track.title, 'Bài hát')}.mp3',
+      '${_fileName(track.title, 'Bài hát')}.${track.extension}',
     );
-    _message('Đã lưu MP3 vào thư mục điện thoại.');
+    _message('Đã lưu tệp vào thư mục điện thoại.');
   });
 
   Future<void> _exportAlbum(MusicAlbum album) => _perform(() async {
@@ -446,7 +460,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
       (track) => track.file != null && track.albumIds.contains(album.id),
     );
     if (songs.isEmpty) {
-      _message('Album chưa có tệp MP3.');
+      _message('Album chưa có tệp.');
       return;
     }
     final tree = await AioPhoneFolders.pick();
@@ -464,7 +478,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
         await AioPhoneFolders.exportMp3(
           tree,
           await localMusicPath(widget.session.user.id, track.file!),
-          '${_fileName(track.title, 'Bài hát')}.mp3',
+          '${_fileName(track.title, 'Bài hát')}.${track.extension}',
           folder: folder,
         );
         written++;
@@ -472,7 +486,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
         // Keep successful exports if another track could not be read.
       }
     }
-    _message('Đã lưu $written/${songs.length} tệp MP3 vào thư mục album.');
+    _message('Đã lưu $written/${songs.length} tệp vào thư mục album.');
   });
 
   Future<void> _open(MusicTrack track) async {
@@ -483,6 +497,18 @@ class _TiLyMusicState extends State<TiLyMusic> {
   }
 
   Future<void> _play(MusicTrack track) async {
+    if (track.video) {
+      await _player?.pause();
+      final path = await localMusicPath(widget.session.user.id, track.file!);
+      if (mounted) {
+        setState(() => _playing = null);
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => _Movie(path, track.title)),
+        );
+      }
+      return;
+    }
     await _perform(() async {
       final player = _player ??= AudioPlayer();
       _playback ??= player.processingStateStream.listen((state) {
@@ -520,8 +546,12 @@ class _TiLyMusicState extends State<TiLyMusic> {
       final file = await localMusicPath(widget.session.user.id, track.file!);
       await SharePlus.instance.share(
         ShareParams(
-          files: [XFile(file, mimeType: 'audio/mpeg')],
-          fileNameOverrides: ['${track.title}.mp3'],
+          files: [
+            XFile(file, mimeType: track.video ? 'video/mp4' : 'audio/mpeg'),
+          ],
+          fileNameOverrides: [
+            '${_fileName(track.title, "Bài hát")}.${track.extension}',
+          ],
           sharePositionOrigin: origin,
         ),
       );
@@ -592,7 +622,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
                         FilledButton.icon(
                           onPressed: _busy ? null : _addLink,
                           icon: const Icon(Icons.link),
-                          label: const Text('Tải MP3 từ link'),
+                          label: const Text('Tải MP3 / MP4'),
                         ),
                         if (musicFilesAvailable)
                           OutlinedButton.icon(
@@ -711,12 +741,16 @@ class _TiLyMusicState extends State<TiLyMusic> {
                 ),
               ),
             ),
-      title: Text(track.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      title: Text(
+        track.video ? 'MP4 · ${track.title}' : track.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
       subtitle: Text(
         track.channel.isNotEmpty
             ? track.channel
             : track.file != null
-            ? 'MP3 trên thiết bị'
+            ? '${track.extension.toUpperCase()} trên thiết bị'
             : track.videoId != null
             ? 'YouTube'
             : 'Liên kết MP3',
@@ -736,7 +770,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
             'metadata' => _refreshTrack(track),
             'download' => _perform(() async {
               await _saveYouTube(track);
-              _message('Đã lưu tệp MP3 vào máy.');
+              _message('Đã lưu tệp vào máy.');
             }),
             'open' => _open(track),
             'import' => _import(track),
@@ -764,7 +798,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
             if (musicFilesAvailable && track.file == null)
               const PopupMenuItem(value: 'import', child: Text('Gắn tệp MP3')),
             if (track.file != null)
-              const PopupMenuItem(value: 'export', child: Text('Chia sẻ MP3')),
+              const PopupMenuItem(value: 'export', child: Text('Chia sẻ tệp')),
             if (track.file != null && phoneFoldersAvailable)
               const PopupMenuItem(
                 value: 'save-to-phone',
@@ -785,6 +819,7 @@ class _LinkDialog extends StatefulWidget {
 }
 
 class _LinkDialogState extends State<_LinkDialog> {
+  bool _video = false;
   final _url = TextEditingController();
   final _form = GlobalKey<FormState>();
 
@@ -796,7 +831,7 @@ class _LinkDialogState extends State<_LinkDialog> {
 
   void _submit() {
     if (_form.currentState!.validate()) {
-      Navigator.pop(context, musicLink(_url.text));
+      Navigator.pop(context, (musicLink(_url.text)!, _video));
     }
   }
 
@@ -814,29 +849,50 @@ class _LinkDialogState extends State<_LinkDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: const Text('Tải MP3'),
+    title: const Text('Tải từ liên kết'),
     content: Form(
       key: _form,
-      child: TextFormField(
-        controller: _url,
-        autofocus: true,
-        keyboardType: TextInputType.url,
-        textInputAction: TextInputAction.done,
-        decoration: const InputDecoration(
-          labelText: 'Link YouTube hoặc MP3',
-          hintText: 'https://...',
-          helperText: 'Dùng nguồn được phép tải. Video tối đa 20 phút, 40 MB.',
-          helperMaxLines: 5,
-        ),
-        onFieldSubmitted: (_) => _submit(),
-        validator: (value) {
-          final link = musicLink(value ?? '');
-          if (link == null) return 'Dán một liên kết HTTPS hợp lệ.';
-          if (isYouTubeLink(link) && youTubeVideoId(link) == null) {
-            return 'Dán link một video YouTube.';
-          }
-          return null;
-        },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final video in [false, true])
+                ChoiceChip(
+                  showCheckmark: false,
+                  label: Text(video ? 'MP4 · 720p' : 'MP3 · 320 kbps'),
+                  selected: video == _video,
+                  onSelected: (_) => setState(() => _video = video),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _url,
+            autofocus: true,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              labelText: 'Link YouTube hoặc MP3',
+              hintText: 'https://...',
+              helperText: 'Dùng nguồn được phép tải. MP3 tối đa 50 MB, MP4 tối đa 150 MB. Chất lượng tùy nguồn.',
+              helperMaxLines: 5,
+            ),
+            onFieldSubmitted: (_) => _submit(),
+            validator: (value) {
+              final link = musicLink(value ?? '');
+              if (link == null) return 'Dán một liên kết HTTPS hợp lệ.';
+              if (_video && !isYouTubeLink(link)) {
+                return 'MP4 cần liên kết video YouTube.';
+              }
+              if (isYouTubeLink(link) && youTubeVideoId(link) == null) {
+                return 'Dán link một video YouTube.';
+              }
+              return null;
+            },
+          ),
+        ],
       ),
     ),
     actions: [
@@ -847,5 +903,75 @@ class _LinkDialogState extends State<_LinkDialog> {
       TextButton(onPressed: _paste, child: const Text('Dán và tải')),
       FilledButton(onPressed: _submit, child: const Text('Tải')),
     ],
+  );
+}
+
+class _Movie extends StatefulWidget {
+  const _Movie(this.path, this.title);
+  final String path, title;
+  @override
+  State<_Movie> createState() => _MovieState();
+}
+
+class _MovieState extends State<_Movie> {
+  late final player = videoAt(widget.path);
+  late final Future<void> ready = player.initialize().then((_) {
+    if (mounted) player.play();
+  });
+  @override
+  void dispose() {
+    player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.title)),
+    body: Center(
+      child: FutureBuilder(
+        future: ready,
+        builder: (context, s) {
+          if (s.hasError) return const AioStateView('Không phát được video.');
+          if (s.connectionState != ConnectionState.done) {
+            return const AioLoading();
+          }
+          return Column(
+            children: [
+              Expanded(
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: player.value.aspectRatio,
+                    child: VideoPlayer(player),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Row(
+                  children: [
+                    ValueListenableBuilder(
+                      valueListenable: player,
+                      builder: (_, v, child) => IconButton(
+                        tooltip: v.isPlaying ? 'Tạm dừng' : 'Phát',
+                        onPressed: v.isPlaying ? player.pause : player.play,
+                        icon: Icon(
+                          v.isPlaying ? Icons.pause : Icons.play_arrow,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: VideoProgressIndicator(
+                        player,
+                        allowScrubbing: true,
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
   );
 }

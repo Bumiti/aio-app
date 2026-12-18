@@ -88,13 +88,16 @@ internal static class AccountEndpoints
             catch (System.Text.Json.JsonException) { return Results.StatusCode(502); }
         });
 
-        account.MapGet("/youtube/{id}/mp3", async (
-            string id, HttpContext context, YouTubeAudio audio, CancellationToken ct) =>
+        account.MapGet("/youtube/{id}/{format}", async (
+            string id, string format, HttpContext context, YouTubeAudio audio, MediaConverter converter, CancellationToken ct) =>
         {
             if (await Auth(context.Request, ct) is null)
                 return Results.Unauthorized();
             if (!YouTubeMetadata.ValidId(id)) return Results.BadRequest();
-            return await audio.Download(id, context, ct);
+            if (format is not ("mp3" or "mp4")) return Results.BadRequest();
+            var media = await converter.Download(id, format, ct);
+            if (media != null) return media;
+            return await audio.Download(id, context, ct, format);
         }).RequireRateLimiting("music-download");
 
         var categories = account.MapGroup("/categories");

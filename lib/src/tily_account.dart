@@ -215,13 +215,28 @@ class TiLyAccountClient {
   Future<Map<String, dynamic>> youtubePreview(String id) async =>
       await _send('GET', 'youtube/$id') as Map<String, dynamic>;
 
-  Future<void> downloadYouTubeMp3(
+  Future<Map<String, dynamic>?> forecast(double lat, double lon) async =>
+      await _send('POST', 'weather', {'latitude': lat, 'longitude': lon})
+          as Map<String, dynamic>?;
+  Future<Map<String, dynamic>> space(String circle) async =>
+      await _send('GET', 'circles/$circle/space') as Map<String, dynamic>;
+  Future<void> updateSpace(
+    String circle,
+    String method,
+    String path, [
+    Map<String, dynamic>? data,
+  ]) async {
+    await _send(method, 'circles/$circle/space/$path', data);
+  }
+
+  Future<void> downloadMedia(
+    String format,
     String id,
     Future<void> Function(Stream<List<int>>) save,
   ) async {
     final client = http.Client();
     try {
-      final endpoint = '/api/account/youtube/$id/mp3';
+      final endpoint = '/api/account/youtube/$id/$format';
       final request = http.Request(
         'GET',
         web ? Uri.base.resolve(endpoint) : Uri.parse('$url$endpoint'),
@@ -230,7 +245,7 @@ class TiLyAccountClient {
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       final response = await client
           .send(request)
-          .timeout(const Duration(seconds: 95));
+          .timeout(const Duration(seconds: 165));
       if (response.statusCode == 401) onExpired?.call();
       if (response.statusCode != 200) {
         String? reason;
@@ -246,15 +261,15 @@ class TiLyAccountClient {
           422 => switch (reason) {
             'restricted' =>
               'YouTube từ chối tải. Chọn video cho phép tải hoặc nhập tệp MP3.',
-            'converter' => 'Máy chủ chưa chuyển đổi được MP3. Kiểm tra FFmpeg.',
+            'converter' => 'Máy chủ chưa chuyển đổi được tệp. Kiểm tra FFmpeg.',
             'timeout' => 'Kết nối YouTube quá lâu. Thử lại sau.',
-            'limit' => 'Tệp nguồn vượt giới hạn 40 MB.',
-            _ => 'Video không khả dụng hoặc vượt giới hạn 20 phút, 40 MB. Thử nguồn khác.',
+            'limit' => 'Tệp vượt giới hạn tải.',
+            _ => 'Video không khả dụng hoặc vượt giới hạn cho phép. Thử nguồn khác.',
           },
           429 => 'Máy chủ đang tải bài khác. Thử lại sau.',
-          503 => 'Máy chủ chưa bật tải MP3 từ YouTube.',
+          503 => 'Máy chủ chưa bật tải tệp từ YouTube.',
           504 => 'YouTube phản hồi quá lâu. Thử lại sau.',
-          _ => 'Chưa lấy được MP3 từ video này. Hãy thử video công khai khác.',
+          _ => 'Chưa lấy được tệp từ video này. Hãy thử video công khai khác.',
         });
       }
       await save(response.stream);

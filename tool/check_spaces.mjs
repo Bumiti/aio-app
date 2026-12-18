@@ -1,0 +1,76 @@
+// Loopback test only. Use an isolated DB with the same test password for the three initial users.
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const base = 'http://127.0.0.1:55597/api/';
+const pass=process.env.AllInOne__InitialBumitPassword;
+async function call(path,token='',body,method=body?'POST':'GET',expected=body?204:200){
+  const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
+  assert.equal(response.status,expected,method+' '+path+' returned '+response.status);
+  return response.status===200?response.json():null;
+}
+const login=(username,password=pass)=>call('account/login','',{username,password},'POST',200);
+const {token:a,user:bumiti}=await login('Bumiti');
+const {token:b,user:lyly}=await login('LyLy');
+const {token:c,user:admin}=await login('Admin');
+const root='account/circles';
+const post=(url,body)=>call(url,a,body);
+const read=(url,who=a)=>call(url,who);
+const files=async()=>{
+ const names=['couple','group'];
+ const paths=[];
+ for(const kind of names){
+  const name=kind+randomUUID().slice(0,6);
+  await post(root,{name,kind,username:'LyLy'});
+  const o=(await read(root)).find(r=>r.name===name);
+  const p=root+'/'+o.id;
+  paths.push(p);
+  await call(p+'/space',b,undefined,'GET',404);
+  await call(p,b,{},'PUT',204);
+ }
+ return paths;
+};
+const [pair,group]=await files(),p=pair+'/space',g=group+'/space';
+const date='2026-12-18',plan={title:'Test',date};
+await call(p+'/anniversary',b,{date:'2025-01-01'},'PUT',204);
+await post(p+'/plans',plan);
+const first=(await read(p,b)).plans[0];
+await call(p+'/plans/'+first.id+'?done=true',b,{},'PUT',204);
+assert.ok((await read(p)).plans[0].done);
+await call(g+'/plans',a,plan,'POST',400);
+await call(p+'/trips',a,plan,'POST',400);
+await post(g+'/trips',plan);
+const trip=(await read(g)).trips[0];
+const bill={id:randomUUID(),date,title:'Lunch',payer:bumiti.id,participants:[bumiti.id,lyly.id],amount:11111,note:'fake'};
+const path=g+'/trips/'+trip.id;
+await call(path,a,{...bill,payer:admin.id},'POST',404);
+await call(path,a,{...bill,participants:[bumiti.id,bumiti.id]},'POST',400);
+await post(path,bill);
+await post(path,bill);
+assert.equal((await read(g,b)).trips[0].items.length,1);
+await call(path,b,{...bill,amount:5},'POST',404);
+await call(g+'/bills/'+bill.id,b,undefined,'DELETE',404);
+await call(g,c,undefined,'GET',404);
+await post(root+'?circle='+group.split('/').at(-1),{username:'Admin'});
+await call(group,c,{},'PUT',204);
+await post(g+'/letters',{recipient:lyly.id,body:'For LyLy',minutes:1});
+const letter=(await read(g,b)).letters[0];
+const unread=async()=> (await read(root,b)).find(row=>group.endsWith(row.id)).unread;
+assert.equal(await unread(),0);
+assert.equal(letter.body,null);
+assert.equal((await read(g,c)).letters.length,0);
+assert.equal((await read(g,a)).letters[0].body,'For LyLy');
+await call(g+'/letters/'+letter.id,b,{},'PUT',404);
+console.log('OK membership, couple, group, private letters in transit, bills and retries');
+await new Promise(r=>setTimeout(r,61000));
+assert.equal((await read(g,b)).letters[0].body,'For LyLy');
+assert.equal(await unread(),1);
+await call(g+'/letters/'+letter.id,b,{},'PUT',204);
+assert.equal(await unread(),0);
+assert.ok((await read(g,a)).letters[0].opened);
+await call(group,b,undefined,'DELETE',204);
+await call(g,b,undefined,'GET',404);
+assert.equal((await read(g,a)).letters.length,0);
+assert.equal((await read(g,a)).trips[0].items[0].amount,11111);
+await call(group,a,undefined,'DELETE',204);
+await call(pair,a,undefined,'DELETE',204);
+console.log('OK delivered, opened, unlink revokes, group ledger retained');

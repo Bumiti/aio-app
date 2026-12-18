@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'aio_entrance.dart';
 import 'aio_ui.dart';
 import 'app_preferences.dart';
+import 'circle_space.dart';
 import 'connections.dart';
 import 'day_tools.dart';
 import 'expense.dart';
+import 'friend_qr.dart';
 import 'expense_categories.dart';
 import 'expense_feed.dart';
 import 'expense_form.dart';
@@ -28,7 +30,7 @@ enum _Tool {
   expenses('Chi tiêu', Icons.receipt_long_outlined, Color(0xff17785b)),
   calendar('Lịch', Icons.calendar_month_outlined, Color(0xff345bb2)),
   categories('Danh mục', Icons.category_outlined, Color(0xff985322)),
-  music('Nhạc MP3', Icons.library_music_outlined, Color(0xff8b459a)),
+  music('Nhạc và video', Icons.library_music_outlined, Color(0xff8b459a)),
   files('Tệp và ảnh', Icons.folder_copy_outlined, Color(0xff1c6d90)),
   vault('Kho mật khẩu', Icons.lock_outline, Color(0xffa64463)),
   connections('Liên kết', Icons.people_outline, Color(0xff236b68)),
@@ -79,7 +81,7 @@ class _AioHomeState extends State<AioHome> {
         ],
       ),
     );
-  });
+  }, client: widget.account.client);
   int _tab = 0;
   bool _hidden = false;
   late ExpenseFeed _feed;
@@ -157,6 +159,20 @@ class _AioHomeState extends State<AioHome> {
         (tool != _Tool.vault || !kIsWeb),
   );
 
+  bool get _social =>
+      widget.account.user.personalLedger && !widget.account.user.isGuest;
+  Future<void> _qr({bool scan = false}) async {
+    final user = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FriendQr(widget.account.user.username, scan: scan),
+      ),
+    );
+    if (mounted && user != null) {
+      await _open(Connections(widget.account, inviting: true, recipient: user));
+    }
+  }
+
   Future<void> _open(Widget page) async {
     final scoped = withUpdateScope(context, page);
     await Navigator.of(context)
@@ -221,8 +237,10 @@ class _AioHomeState extends State<AioHome> {
                   Navigator.pop(context);
                   _refresh();
                 },
-              )
-            else
+              ),
+            if (_social)
+              _SocialNotices(widget.account)
+            else if (!_failed)
               const AioStateView(
                 'Chưa có thông báo mới',
                 icon: Icons.notifications_none_rounded,
@@ -266,6 +284,12 @@ class _AioHomeState extends State<AioHome> {
                       subtitle: Text(user.roleLabel),
                     ),
                   ),
+                  if (_social)
+                    ListTile(
+                      onTap: _qr,
+                      leading: const Icon(Icons.qr_code),
+                      title: const Text('Mã QR của tôi'),
+                    ),
                   const AioSection('Tài khoản'),
                   Card(
                     child: Column(
@@ -313,27 +337,38 @@ class _AioHomeState extends State<AioHome> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (tab) => setState(() {
-          FocusManager.instance.primaryFocus?.unfocus();
-          _searchText.clear();
-          _tab = tab;
-          _query = '';
-        }),
-        destinations: const [
-          NavigationDestination(
+        onDestinationSelected: (tab) {
+          if (tab == 3) {
+            _qr(scan: true);
+            return;
+          }
+          setState(() {
+            FocusManager.instance.primaryFocus?.unfocus();
+            _searchText.clear();
+            _tab = tab;
+            _query = '';
+          });
+        },
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home_rounded),
             label: 'Home',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.search_rounded),
             label: 'Tìm kiếm',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
             label: 'Cá nhân',
           ),
+          if (_social)
+            const NavigationDestination(
+              icon: Icon(Icons.qr_code_scanner),
+              label: 'Quét QR',
+            ),
         ],
       ),
     );
@@ -379,13 +414,22 @@ class _AioHomeState extends State<AioHome> {
                     Text('Xin chào', style: theme.textTheme.bodySmall),
                     Text(
                       user.name,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge,
+                      style: large && MediaQuery.sizeOf(context).width < 380
+                          ? theme.textTheme.titleSmall
+                          : theme.textTheme.titleLarge,
                     ),
                   ],
                 ),
               ),
+              if (_social)
+                IconButton(
+                  tooltip: 'Thêm liên kết',
+                  icon: const Icon(Icons.add_circle_outline),
+                  onPressed: () =>
+                      _open(Connections(widget.account, inviting: true)),
+                ),
               IconButton(
                 tooltip: 'Thông báo',
                 onPressed: _notifications,
@@ -642,4 +686,71 @@ class _AioHomeState extends State<AioHome> {
       ],
     );
   }
+}
+
+class _SocialNotices extends StatefulWidget {
+  const _SocialNotices(this.account);
+  final TiLySession account;
+  @override
+  State<_SocialNotices> createState() => _SocialNoticesState();
+}
+
+class _SocialNoticesState extends State<_SocialNotices> {
+  late Future<List<dynamic>> _circles = widget.account.client.circles();
+  void refresh() => setState(() {
+    _circles = widget.account.client.circles();
+  });
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
+    future: _circles,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const AioLoading();
+      }
+      if (snapshot.hasError) {
+        return AioStateView('Chưa tải được lời mời và thư', onRetry: refresh);
+      }
+      final list = snapshot.requireData.where(
+        (c) => c['accepted'] == false || (c['unread'] ?? 0) > 0,
+      );
+      if (list.isEmpty) {
+        return const AioStateView(
+          'Chưa có lời mời hay thư mới',
+          icon: Icons.notifications_none_rounded,
+        );
+      }
+      return Column(
+        children: [
+          for (final c in list)
+            Card(
+              child: ListTile(
+                leading: AioIcon(
+                  c['accepted']
+                      ? Icons.mark_email_unread_outlined
+                      : Icons.person_add_outlined,
+                ),
+                title: Text(c['name']),
+                subtitle: Text(
+                  c['accepted']
+                      ? '${c["unread"]} thư chưa đọc'
+                      : 'Lời mời từ ${c["creator"]}',
+                ),
+                onTap: () async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => c['accepted']
+                          ? CircleSpace(widget.account, c, inbox: true)
+                          : Connections(widget.account),
+                    ),
+                  );
+                  if (mounted) refresh();
+                },
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }

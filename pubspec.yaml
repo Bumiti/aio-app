@@ -24,6 +24,15 @@ dependencies:
   share_plus: ^13.3.1
   crypto: ^3.0.7
   web: ^1.1.1
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.1
+  geolocator: ^14.2.0
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+  vnlunar: ^1.2.0
+  excel: ^4.0.6
+  video_player: ^2.14.1
 
 dev_dependencies:
   shared_preferences_platform_interface: ^2.4.2

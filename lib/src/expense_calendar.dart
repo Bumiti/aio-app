@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:vnlunar/vnlunar.dart';
+
 import 'expense.dart';
 import 'tily_theme.dart';
 
@@ -9,6 +11,7 @@ class ExpenseCalendar extends StatelessWidget {
     required this.month,
     this.weekly = false,
     this.onWeekly,
+    this.onWeek,
     required this.selected,
     required this.totals,
     required this.onSelect,
@@ -18,6 +21,7 @@ class ExpenseCalendar extends StatelessWidget {
   });
 
   final bool weekly;
+  final ValueChanged<DateTime>? onWeek;
   final ValueChanged<bool>? onWeekly;
   final DateTime month;
   final DateTime selected;
@@ -35,7 +39,14 @@ class ExpenseCalendar extends StatelessWidget {
     final start = (selected.day - 1 + offset) ~/ 7;
     DateTime shift(int n) =>
         DateTime(selected.year, selected.month, selected.day + n * 7);
-    void move(int n) => weekly ? onSelect(shift(n)) : onMonth(n);
+    void move(int n) => weekly ? (onWeek ?? onSelect)(shift(n)) : onMonth(n);
+    final monday = DateTime(
+      selected.year,
+      selected.month,
+      selected.day - selected.weekday + 1,
+    );
+    final sunday = DateTime(monday.year, monday.month, monday.day + 6);
+    final lunar = Lunar(createdFromSolar: true, date: selected);
     final colors = Theme.of(context).colorScheme;
     final dayHeight = MediaQuery.textScalerOf(context).scale(14) > 22
         ? 58.0
@@ -63,7 +74,11 @@ class ExpenseCalendar extends StatelessWidget {
                 Expanded(
                   child: TextButton(
                     onPressed: onChooseMonth,
-                    child: Text('Tháng ${monthLabel(first)}'),
+                    child: Text(
+                      weekly
+                          ? '${monday.day}/${monday.month} – ${sunday.day}/${sunday.month}'
+                          : 'Tháng ${monthLabel(first)}',
+                    ),
                   ),
                 ),
                 IconButton(
@@ -111,20 +126,40 @@ class ExpenseCalendar extends StatelessWidget {
                     ),
                 ],
               ),
-            Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
+            Row(
               children: [
-                if (onWeekly != null)
-                  for (final w in [true, false])
-                    ChoiceChip(
-                      showCheckmark: false,
-                      label: Text(w ? 'Tuần' : 'Tháng'),
-                      selected: weekly == w,
-                      onSelected: (_) => onWeekly!(w),
+                Expanded(
+                  child: TextButton(
+                    onPressed: () async {
+                      final date = await showModalBottomSheet<DateTime>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        showDragHandle: true,
+                        builder: (_) => _LunarPicker(selected),
+                      );
+                      if (context.mounted && date != null) onSelect(date);
+                    },
+                    child: Text(
+                      'Âm ${lunar.day}/${lunar.month}${lunar.leapMonth == true ? ' nhuận' : ''}',
                     ),
-                TextButton(onPressed: onToday, child: const Text('Hôm nay')),
+                  ),
+                ),
+                IconButton(
+                  onPressed: onWeekly == null ? null : () => onWeekly!(!weekly),
+                  tooltip: weekly ? 'Mở lịch tháng' : 'Thu về tuần',
+                  icon: Icon(
+                    weekly
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.keyboard_arrow_up_rounded,
+                  ),
+                ),
+                Expanded(
+                  child: TextButton(
+                    onPressed: onToday,
+                    child: const Text('Hôm nay'),
+                  ),
+                ),
               ],
             ),
           ],
@@ -148,12 +183,13 @@ class ExpenseCalendar extends StatelessWidget {
     final today = DateUtils.isSameDay(date, DateTime.now());
     final active = DateUtils.isSameDay(date, selected);
     final total = totals[date];
+    final lunar = Lunar(createdFromSolar: true, date: date);
     return Semantics(
       key: ValueKey('calendar-${dateKey(date)}'),
       button: true,
       selected: active,
       label:
-          '${dateLabel(date)}${total == null ? '' : ', đã chi ${vnd(total)}'}',
+          '${dateLabel(date)}, âm lịch ${lunar.day}/${lunar.month}${total == null ? '' : ', đã chi ${vnd(total)}'}',
       excludeSemantics: true,
       onTap: () => onSelect(date),
       child: InkWell(
@@ -174,10 +210,26 @@ class ExpenseCalendar extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    '$number',
+                    '${date.day}',
                     style: TextStyle(
                       color: active ? colors.onPrimary : colors.onSurface,
                       fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                ),
+              ),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    lunar.day == 1 ? '1/${lunar.month}' : '${lunar.day}',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: active
+                          ? colors.onPrimary
+                          : lunar.day == 1
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -190,6 +242,136 @@ class ExpenseCalendar extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LunarPicker extends StatefulWidget {
+  const _LunarPicker(this.selected);
+  final DateTime selected;
+  @override
+  State<_LunarPicker> createState() => _LunarPickerState();
+}
+
+class _LunarPickerState extends State<_LunarPicker> {
+  late DateTime cursor = widget.selected;
+  Lunar lunar(DateTime date) => Lunar(createdFromSolar: true, date: date);
+  @override
+  Widget build(BuildContext context) {
+    final month = lunar(cursor);
+    DateTime at(int day) =>
+        DateTime(cursor.year, cursor.month, cursor.day - month.day + day);
+    final offset = at(1).weekday - 1;
+    final length = lunar(at(30)).day == 1 ? 29 : 30;
+    final height = MediaQuery.textScalerOf(context).scale(30) + 24;
+    final colors = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Lịch âm', style: Theme.of(context).textTheme.titleLarge),
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Tháng âm trước',
+                  onPressed: at(0).year < 2000
+                      ? null
+                      : () => setState(() => cursor = at(0)),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Text(
+                    'Tháng ${month.month}${month.leapMonth == true ? " nhuận" : ""} năm ${month.year}',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Tháng âm sau',
+                  onPressed: at(length + 1).year > 2100
+                      ? null
+                      : () => setState(() => cursor = at(length + 1)),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            const Text(
+              'Số nhỏ bên dưới là ngày dương lịch.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                for (final label in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'])
+                  Expanded(child: Center(child: Text(label))),
+              ],
+            ),
+            for (int start = 1 - offset; start <= length; start += 7)
+              Row(
+                children: [
+                  for (int i = start; i < start + 7; i++)
+                    Expanded(
+                      child: Builder(
+                        builder: (_) {
+                          final d = at(i);
+                          if (i < 1 ||
+                              i > length ||
+                              d.year < 2000 ||
+                              d.year > 2100) {
+                            return SizedBox(height: height);
+                          }
+                          final active = DateUtils.isSameDay(
+                            d,
+                            widget.selected,
+                          );
+                          return Material(
+                            color: active ? colors.primary : Colors.transparent,
+                            borderRadius: AioStyle.field,
+                            child: InkWell(
+                              onTap: () => Navigator.pop(context, d),
+                              borderRadius: AioStyle.field,
+                              child: SizedBox(
+                                height: height,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      '$i',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: active
+                                            ? colors.onPrimary
+                                            : colors.onSurface,
+                                      ),
+                                    ),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        i == 1 || d.day == 1
+                                            ? '${d.day}/${d.month}'
+                                            : '${d.day}',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: active
+                                              ? colors.onPrimary
+                                              : colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+          ],
         ),
       ),
     );

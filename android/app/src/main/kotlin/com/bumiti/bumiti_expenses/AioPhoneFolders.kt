@@ -145,9 +145,9 @@ class AioPhoneFolders(private val activity: Activity) {
     private fun exportMp3(call: MethodCall, target: Uri): String {
         val source = File(required(call, "source")).canonicalFile
         val appMusic = File(activity.applicationInfo.dataDir, "app_flutter/tily-music").canonicalFile
-        require(source.path.startsWith(appMusic.path + File.separator) && source.extension == "mp3" && source.isFile)
+        require(source.path.startsWith(appMusic.path + File.separator) && source.extension in setOf("mp3","mp4") && source.isFile)
         val output = requireNotNull(
-            DocumentsContract.createDocument(resolver, target, "audio/mpeg", required(call, "name"))
+            DocumentsContract.createDocument(resolver, target, if (source.extension == "mp4") "video/mp4" else "audio/mpeg", required(call, "name"))
         )
         try {
             source.inputStream().use { input ->

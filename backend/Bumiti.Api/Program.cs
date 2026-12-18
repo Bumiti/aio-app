@@ -47,6 +47,11 @@ if (args is ["--import", var seedPath])
 builder.Services.AddHttpClient("mail", c => c.Timeout = TimeSpan.FromSeconds(12));
 builder.Services.AddSingleton(accounts);
 builder.Services.AddSingleton<YouTubeAudio>();
+builder.Services.AddSingleton<MediaConverter>();
+builder.Services.AddHttpClient("converter").RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddHttpClient("weather", c => c.Timeout = TimeSpan.FromSeconds(7)).RemoveAllLoggers();
+builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<YouTubeMetadata>(client =>
 {
     client.BaseAddress = new Uri("https://www.youtube.com/");
@@ -65,6 +70,12 @@ builder.Services.AddRateLimiter(options =>
     options.AddFixedWindowLimiter("account-email", policy =>
     {
         policy.PermitLimit = 24;
+        policy.Window = TimeSpan.FromMinutes(1);
+        policy.QueueLimit = 0;
+    });
+    options.AddFixedWindowLimiter("weather", policy =>
+    {
+        policy.PermitLimit = 60;
         policy.Window = TimeSpan.FromMinutes(1);
         policy.QueueLimit = 0;
     });
@@ -93,6 +104,7 @@ app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 AccountEndpoints.Map(app, accounts, db);
 Community.Map(app, accounts, dataSource, db);
+Forecast.Map(app, accounts);
 app.MapGet("/api/expenses/export", () => Results.StatusCode(410));
 var api = app.MapGroup("/api/expenses");
 api.AddEndpointFilter(async (ctx, next) =>

@@ -39,13 +39,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Xin chào'), findsOneWidget);
-    expect(find.text('Nhạc MP3'), findsOneWidget);
+    expect(find.text('Nhạc và video'), findsOneWidget);
     expect(find.text('Quản trị'), findsNothing);
     await tester.tap(find.text('Tìm kiếm'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'nhạc');
     await tester.pumpAndSettle();
-    expect(find.text('Nhạc MP3'), findsOneWidget);
+    expect(find.text('Nhạc và video'), findsOneWidget);
     expect(find.text('Chi tiêu'), findsNothing);
     expect(tester.takeException(), isNull);
   });

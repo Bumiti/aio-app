@@ -82,6 +82,58 @@ void main() {
     expect(find.text('Tháng này chưa có khoản chi'), findsOneWidget);
   });
 
+  testWidgets('weeks across a month boundary include only their own expenses', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = PreviewExpenseStore(seedSamples: false);
+    final now = DateTime.now();
+    // Find a month boundary inside a week, even when the current month starts on a Monday.
+    int offset = 0;
+    while (DateTime(now.year, now.month + offset).weekday == 1) {
+      offset++;
+    }
+    final start = DateTime(now.year, now.month + offset);
+    for (final (i, amount) in [(-1, 10000), (0, 25000), (7, 5000)]) {
+      await store.save(
+        Expense(
+          date: DateTime(start.year, start.month, start.day + i),
+          title: 'Chi $i',
+          amountVnd: amount,
+          category: ExpenseCategory.shopping,
+        ),
+      );
+    }
+    await tester.pumpWidget(BumitiApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lịch'));
+    await tester.pumpAndSettle();
+    for (int i = 0; i < offset; i++) {
+      await tester.tap(find.byTooltip('Tháng sau'));
+      await tester.pumpAndSettle();
+    }
+    final day = find.byKey(ValueKey('calendar-${dateKey(start)}'));
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Thu về tuần'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 khoản · 35.000 ₫'), findsOneWidget);
+    await tester.tap(find.byTooltip('Tuần sau'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 khoản · 5.000 ₫'), findsOneWidget);
+    await tester.tap(find.byTooltip('Tuần trước'));
+    await tester.pumpAndSettle();
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    expect(find.text('1 khoản · 25.000 ₫'), findsOneWidget);
+    await tester.tap(find.text('Xem cả tuần'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 khoản · 35.000 ₫'), findsOneWidget);
+  });
+
   testWidgets('calendar keeps the selected day and book separate', (
     tester,
   ) async {

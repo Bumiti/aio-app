@@ -6,7 +6,7 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
     private const int MaxBytes = 50 * 1024 * 1024;
     private readonly SemaphoreSlim _capacity = new(1);
 
-    public async Task<IResult> Download(string id, HttpContext context, CancellationToken ct)
+    public async Task<IResult> Download(string id, HttpContext context, CancellationToken ct, string format)
     {
         var executable = configuration["Music:Downloader"];
         if (string.IsNullOrWhiteSpace(executable)) return Results.StatusCode(503);
@@ -37,11 +37,13 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
                 "--no-js-runtimes", "--js-runtimes", "node",
                 "--socket-timeout", "12", "--retries", "1", "--fragment-retries", "1",
                 "--match-filter", "!is_live & duration <= 1200",
-                "--max-filesize", "40M", "--format", "bestaudio/best",
-                "--extract-audio", "--audio-format", "mp3", "--audio-quality", "128K",
+                "--max-filesize", format=="mp4"?"150M":"40M", "--format",
+                format=="mp4"?"bv[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][height<=720]":"bestaudio/best",
                 "--output", stem + ".%(ext)s"
             ];
             foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
+            string[] conversion = format == "mp4" ? ["--merge-output-format", "mp4"] : ["--extract-audio", "--audio-format", "mp3", "--audio-quality", "320K"];
+            foreach (var arg in conversion) process.StartInfo.ArgumentList.Add(arg);
             var ffmpeg = configuration["Music:FfmpegDirectory"];
             if (!string.IsNullOrWhiteSpace(ffmpeg))
             {
@@ -69,8 +71,8 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
             await stdout;
             var failure = await reason;
 
-            var output = new FileInfo(stem + ".mp3");
-            if (process.ExitCode != 0 || !output.Exists || output.Length is <= 0 or > MaxBytes)
+            var output = new FileInfo(stem + "." + format);
+            if (process.ExitCode != 0 || !output.Exists || output.Length <= 0 || output.Length > (format == "mp4" ? 3 * MaxBytes : MaxBytes))
                 return Results.Json(new { reason = failure }, statusCode: 422);
             var folder = workspace.FullName;
             var stream = output.OpenRead();
@@ -80,7 +82,7 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
                 return Task.CompletedTask;
             });
             workspace = null;
-            return Results.File(stream, "audio/mpeg", fileDownloadName: id + ".mp3");
+            return Results.File(stream, format == "mp4" ? "video/mp4" : "audio/mpeg", fileDownloadName: id + "." + format);
         }
         catch (Win32Exception)
         {

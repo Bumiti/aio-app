@@ -1,3 +1,6 @@
+import 'package:bumiti_expenses/src/circle_space.dart';
+import 'package:bumiti_expenses/src/friend_qr.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -50,11 +53,69 @@ class _EmptyFiles extends TiLyFileStore {
 class _Catalogue extends TiLyAccountClient {
   const _Catalogue();
   @override
+  Future<Map<String, dynamic>> space(String circle) async {
+    final id = _account.user.id;
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    return {
+      'members': {id: 'Minh', 'other': 'An'},
+      'anniversary': '2025-02-14',
+      'plans': [
+        {
+          'id': '1',
+          'creator': id,
+          'title': 'Ăn tối cùng nhau',
+          'day': today,
+          'done': false,
+        },
+        {
+          'id': '2',
+          'creator': 'other',
+          'title': 'Mua vé xem phim',
+          'day': today,
+          'done': true,
+        },
+      ],
+      'trips': [
+        {
+          'id': 't',
+          'title': 'Đà Lạt',
+          'day': today,
+          'creator': id,
+          'items': [
+            {
+              'id': 'b',
+              'day': today,
+              'creator': id,
+              'title': 'Vé xe',
+              'note': 'Chuyến chiều',
+              'amount': 560000,
+              'payer': id,
+              'paidBy': 'Minh',
+              'participants': [id, 'other'],
+              'names': ['Minh', 'An'],
+            },
+          ],
+        },
+      ],
+      'letters': [
+        {
+          'id': 'm',
+          'sender': 'other',
+          'recipient': id,
+          'arrival': '2026-01-10T07:15:00Z',
+          'body': 'Chào bạn!',
+        },
+      ],
+    };
+  }
+
+  @override
   Future<List<dynamic>> circles() async => [
     {
       'id': 'pair',
       'name': 'Kế hoạch tháng',
       'creator': 'An',
+      'unread': 1,
       'kind': 'couple',
       'owner': false,
       'accepted': true,
@@ -301,6 +362,15 @@ void main() {
         ),
       );
       expect(find.text(vnd(446000)), findsOneWidget);
+      await tester.tap(find.byTooltip('Thông báo'));
+      await capture('notices');
+      await tester.tap(find.text('1 thư chưa đọc'));
+      await tester.pumpAndSettle();
+      expect(find.text('Từ An'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Ẩn số tiền'));
       await tester.pumpAndSettle();
       expect(find.text(vnd(446000)), findsNothing);
@@ -309,7 +379,7 @@ void main() {
       await capture('search');
       await tester.enterText(find.byType(TextField), 'nhac');
       await tester.pumpAndSettle();
-      expect(find.text('Nhạc MP3'), findsOneWidget);
+      expect(find.text('Nhạc và video'), findsOneWidget);
       expect(find.text('Chi tiêu'), findsNothing);
       await tester.tap(find.text('Cá nhân'));
       await capture('personal');
@@ -341,11 +411,22 @@ void main() {
       expect(find.text('Cà phê sáng'), findsNothing);
       await tester.tap(find.text('Lịch'));
       await capture('calendar');
-      await tester.ensureVisible(find.text('Tuần'));
+      await tester.ensureVisible(find.byTooltip('Thu về tuần'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tuần'));
+      await tester.tap(find.byTooltip('Thu về tuần'));
       await capture('week');
       expect(find.byTooltip('Tuần sau'), findsOneWidget);
+      final lunarButton = find.textContaining('Âm ');
+      await tester.ensureVisible(lunarButton.first);
+      await tester.pumpAndSettle();
+      await tester.tap(lunarButton.first);
+      await capture('lunar');
+      await tester.tap(find.byTooltip('Tháng âm sau'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tháng âm trước'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(6, 6));
+      await tester.pumpAndSettle();
       await show(
         'add',
         ExpenseForm(
@@ -390,8 +471,65 @@ void main() {
       await capture('api');
       await show('register', const EmailAccess(_Catalogue(), 'register'));
       await show('connections', const Connections(_account));
+      await tester.tap(find.text('1 thư chưa đọc'));
+      await tester.pumpAndSettle();
+      expect(find.text('Từ An'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await show('friend-qr', const FriendQr('Minh'));
+      await show(
+        'couple',
+        const CircleSpace(_account, {
+          'id': 'pair',
+          'kind': 'couple',
+          'name': 'Minh và An',
+        }),
+      );
+      await tester.tap(find.widgetWithText(Tab, 'Thư tay'));
+      await tester.pumpAndSettle();
+      await capture('letters');
+      await show(
+        'trips',
+        const CircleSpace(_account, {
+          'id': 'group',
+          'kind': 'group',
+          'name': 'Nhóm bạn',
+        }),
+      );
+      await tester.tap(find.text('Đà Lạt'));
+      await capture('split');
       final clock = DayState('fixture', () {});
+      clock.now = DateTime(2026, 12, 18, 14, 15);
+      clock.report = {
+        'source': 'Open-Meteo',
+        'link': 'https://open-meteo.com',
+        'city': 'Quận 2',
+        'text': 'Nhiều mây',
+        'temp': 31,
+        'feels': 33,
+        'wind': 12,
+        'humidity': 70,
+        'hourly': [
+          for (int i = 0; i < 12; i++)
+            {
+              'time': clock.now.add(Duration(hours: i)).toIso8601String(),
+              'temp': 31 - i ~/ 2,
+              'text': i == 2 ? 'Mưa' : 'Nhiều mây',
+              'rain': i == 2 ? 80 : 10,
+            },
+        ],
+        'daily': [
+          for (int i = 0; i < 5; i++)
+            {
+              'time': clock.now.add(Duration(days: i)).toIso8601String(),
+              'high': 32,
+              'low': 24,
+              'text': 'Nhiều mây',
+            },
+        ],
+      };
       await show('weather', DayTools(clock));
+      await show('forecast', WeatherDetails(clock.report!));
       clock.dispose();
       await show('music', const TiLyMusic(session: _account));
       await show('files', TiLyFiles(user: _account.user, store: _EmptyFiles()));

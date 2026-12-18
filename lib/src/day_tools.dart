@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,39 +9,89 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'aio_ui.dart';
 import 'expense.dart';
+import 'local_alarms.dart';
+import 'tily_account.dart';
 
-String _clock(DateTime t) =>
-    '${t.hour.toString().padLeft(2, "0")}:${t.minute.toString().padLeft(2, "0")}';
+String _clock(DateTime t) => '${twoDigits(t.hour)}:${twoDigits(t.minute)}';
 String _weather(int code) => switch (code) {
   0 => 'Trời quang',
-  1 || 2 || 3 => 'Nhiều mây',
-  45 || 48 => 'Có sương mù',
+  1 => 'Ít mây',
+  2 || 3 => 'Nhiều mây',
+  45 || 48 => 'Sương mù',
   >= 95 => 'Giông',
   71 || 73 || 75 || 77 || 85 || 86 => 'Có tuyết',
   _ => 'Có mưa',
 };
+IconData _symbol(Map m) {
+  final text = m['text'].toString().toLowerCase();
+  if (text.contains('giông') || text.contains('dông')) {
+    return Icons.thunderstorm_rounded;
+  }
+  if (text.contains('mưa')) return Icons.water_drop_rounded;
+  if (text.contains('mây')) return Icons.cloud_rounded;
+  if (text.contains('tuyết')) return Icons.ac_unit;
+  final hour = (m['time'] ?? '').toString();
+  final h = hour.length > 12
+      ? int.tryParse(hour.substring(11, 13))
+      : DateTime.now().hour;
+  return h != null && (h >= 18 || h < 6)
+      ? Icons.nightlight_round
+      : Icons.wb_sunny_rounded;
+}
+
+Map parseMeteo(Map input, String city) {
+  final c = input['current'], h = input['hourly'], d = input['daily'];
+  final index = (h['time'] as List).indexWhere(
+    (v) => v.compareTo(c['time']) >= 0,
+  );
+  if (index < 0) throw const FormatException();
+  return {
+    'source': 'Open-Meteo',
+    'link': 'https://open-meteo.com/',
+    'city': city,
+    'text': _weather(c['weather_code']),
+    'temp': c['temperature_2m'],
+    'humidity': c['relative_humidity_2m'],
+    'feels': c['apparent_temperature'],
+    'wind': c['wind_speed_10m'],
+    'hourly': [
+      for (int i = index; i < h['time'].length && i < index + 12; i++)
+        {
+          'time': h['time'][i],
+          'text': _weather(h['weather_code'][i]),
+          'temp': h['temperature_2m'][i],
+          'rain': h['precipitation_probability'][i],
+        },
+    ],
+    'daily': [
+      for (int i = 0; i < d['time'].length; i++)
+        {
+          'time': d['time'][i],
+          'low': d['temperature_2m_min'][i],
+          'high': d['temperature_2m_max'][i],
+          'text': _weather(d['weather_code'][i]),
+        },
+    ],
+  };
+}
 
 class DayState extends ChangeNotifier {
-  DayState(this.user, this.alert) {
-    _ticker = Timer.periodic(const Duration(seconds: 10), (_) => tick());
+  DayState(this.user, this.alert, {this.client}) {
+    _ticker = Timer.periodic(const Duration(seconds: 5), (_) => tick());
     _restore();
   }
+  final TiLyAccountClient? client;
   final String user;
   final VoidCallback alert;
+  late final alarms = LocalAlarms(user);
   DateTime now = DateTime.now();
-  DateTime? alarm, updated;
+  DateTime? updated;
   late final Timer _ticker;
   final _client = http.Client();
   bool _closed = false, busy = false;
   String? error;
   String get key => 'aio.weather.$user';
-  Map? place, current, daily;
-  String get summary => current == null
-      ? 'Chọn thành phố'
-      : '${place!["name"]} · ${current!["temperature_2m"]}°C';
-  bool get android =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-
+  Map? place, report;
   @override
   void dispose() {
     _closed = true;
@@ -55,8 +104,9 @@ class DayState extends ChangeNotifier {
     final time = DateTime.now();
     final changed = now.minute != time.minute || now.hour != time.hour;
     now = time;
-    if (alarm != null && !now.isBefore(alarm!)) {
-      alarm = null;
+    final before = alarms.times.length;
+    alarms.times.removeWhere((_, time) => !time.isAfter(now));
+    if (alarms.times.length < before) {
       alert();
       notifyListeners();
     } else if (changed) {
@@ -65,19 +115,27 @@ class DayState extends ChangeNotifier {
     if (changed && now.minute % 30 == 0 && place != null && !busy) load(place!);
   }
 
-  void setAlarm(TimeOfDay? value) {
-    alarm = null;
-    if (value != null) {
+  Future<void> modifyAlarm({int? remove, TimeOfDay? value}) async {
+    if (remove != null) {
+      await alarms.remove(remove);
+    } else if (value != null) {
       final t = DateTime.now();
-      final target = DateTime(t.year, t.month, t.day, value.hour, value.minute);
-      alarm = target.isAfter(t)
-          ? target
-          : DateTime(t.year, t.month, t.day + 1, value.hour, value.minute);
+      var target = DateTime(t.year, t.month, t.day, value.hour, value.minute);
+      if (!target.isAfter(t)) {
+        target = DateTime(t.year, t.month, t.day + 1, value.hour, value.minute);
+      }
+      await alarms.add(target);
     }
-    notifyListeners();
+    if (!_closed) notifyListeners();
   }
 
   Future<void> _restore() async {
+    try {
+      await alarms.restore();
+      if (!_closed) notifyListeners();
+    } catch (_) {
+      /* Optional native storage. */
+    }
     try {
       final raw = await SharedPreferencesAsync().getString(key);
       if (raw != null && !_closed) await load(jsonDecode(raw));
@@ -111,27 +169,35 @@ class DayState extends ChangeNotifier {
     busy = true;
     notifyListeners();
     try {
-      final data = await _fetch(
-        Uri.https('api.open-meteo.com', '/v1/forecast', {
-          'latitude': '${city["latitude"]}',
-          'longitude': '${city["longitude"]}',
-          'timezone': 'auto',
-          'current': 'temperature_2m,weather_code,relative_humidity_2m',
-          'daily': 'temperature_2m_max,temperature_2m_min,weather_code',
-          'forecast_days': '3',
-        }),
-      );
+      final lat = double.parse((city['latitude'] as num).toStringAsFixed(2));
+      final lon = double.parse((city['longitude'] as num).toStringAsFixed(2));
+      Map? next;
+      try {
+        next = await client
+            ?.forecast(lat, lon)
+            .timeout(const Duration(seconds: 9));
+      } catch (_) {
+        /* Open-Meteo remains available without a subscription. */
+      }
+      if (next == null) {
+        final data = await _fetch(
+          Uri.https('api.open-meteo.com', '/v1/forecast', {
+            'latitude': '$lat',
+            'longitude': '$lon',
+            'timezone': 'auto',
+            'current': 'temperature_2m,weather_code,relative_humidity_2m,apparent_temperature,wind_speed_10m',
+            'hourly': 'temperature_2m,weather_code,precipitation_probability',
+            'daily': 'temperature_2m_max,temperature_2m_min,weather_code',
+            'forecast_days': '5',
+          }),
+        );
+        next = parseMeteo(data, city['name']);
+      }
       if (_closed) return;
-      current = data['current'];
-      daily = data['daily'];
-      place = city;
+      report = next;
+      place = {'latitude': lat, 'longitude': lon, 'name': city['name']};
       updated = DateTime.now();
-      await SharedPreferencesAsync().setString(
-        key,
-        jsonEncode({
-          for (final k in ['name', 'latitude', 'longitude']) k: city[k],
-        }),
-      );
+      await SharedPreferencesAsync().setString(key, jsonEncode(place));
     } catch (_) {
       error = 'Chưa cập nhật được thời tiết. Kiểm tra mạng và thử lại.';
     } finally {
@@ -148,24 +214,314 @@ class DayCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: state,
-    builder: (context, _) => Card(
-      child: ListTile(
-        onTap: open,
-        leading: const AioIcon(Icons.wb_cloudy_outlined),
-        title: Text('${_clock(state.now)} · ${weekdayLabel(state.now)}'),
-        subtitle: Text(
-          state.busy
-              ? 'Đang cập nhật…'
-              : state.current == null
-              ? 'Thời tiết và báo thức'
-              : state.summary,
-        ),
-        trailing: Icon(
-          state.alarm == null ? Icons.chevron_right : Icons.alarm_on,
-        ),
-      ),
+    builder: (context, _) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: WeatherPanel(state, open),
     ),
   );
+}
+
+class WeatherPanel extends StatelessWidget {
+  const WeatherPanel(this.day, this.open, {super.key});
+  final DayState day;
+  final VoidCallback open;
+  @override
+  Widget build(BuildContext context) {
+    final r = day.report;
+    final night = day.now.hour >= 18 || day.now.hour < 6;
+    final rain =
+        r != null &&
+        [
+          Icons.thunderstorm_rounded,
+          Icons.water_drop_rounded,
+        ].contains(_symbol(r));
+    final colors = night
+        ? [const Color(0xff232249), const Color(0xff105368)]
+        : rain
+        ? [const Color(0xff334767), const Color(0xff326b78)]
+        : [const Color(0xff006c77), const Color(0xff46651c)];
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Material(
+        color: colors.first,
+        child: InkWell(
+          onTap: open,
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: colors,
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _Horizon(night, rain)),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                  child: DefaultTextStyle(
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontFamily: 'Be Vietnam Pro',
+                      fontSize: 13,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              day.alarms.times.isEmpty
+                                  ? Icons.schedule
+                                  : Icons.alarm_on,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${_clock(day.now)} · ${weekdayLabel(day.now)}',
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right,
+                              color: Colors.white,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Icon(
+                              r == null
+                                  ? Icons.wb_twilight_rounded
+                                  : _symbol(r),
+                              color: const Color(0xffffdd91),
+                              size: 38,
+                            ),
+                            const SizedBox(width: 10),
+                            if (r != null) ...[
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '${(r["temp"] as num).round()}°',
+                                    style: const TextStyle(
+                                      fontSize: 44,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                            ],
+                            Expanded(
+                              flex: 2,
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  right:
+                                      !night &&
+                                          !rain &&
+                                          r != null &&
+                                          MediaQuery.sizeOf(context).width >=
+                                              342
+                                      ? 70
+                                      : 0,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      r?['city'] ?? 'Thời tiết và báo thức',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                    Text(
+                                      day.busy
+                                          ? 'Đang cập nhật…'
+                                          : r?['text'] ?? 'Chọn thành phố',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (r != null) ...[
+                          const SizedBox(height: 18),
+                          LayoutBuilder(
+                            builder: (context, box) {
+                              final count = (r['hourly'] as List).length.clamp(
+                                0,
+                                6,
+                              );
+                              final width = (box.maxWidth / count).clamp(
+                                MediaQuery.textScalerOf(context).scale(42),
+                                double.infinity,
+                              );
+                              return SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    for (final hour in r['hourly'].take(count))
+                                      SizedBox(
+                                        width: width,
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              '${(hour["temp"] as num).round()}°',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15,
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 6,
+                                                  ),
+                                              child: Icon(
+                                                _symbol(hour),
+                                                color: Colors.white,
+                                                size: 23,
+                                              ),
+                                            ),
+                                            Text(
+                                              hour['time'].substring(11, 16),
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            day.updated == null
+                                ? r["source"]
+                                : '${r["source"]} · ${_clock(day.updated!)}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ],
+                        if (day.error != null) Text(day.error!),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Horizon extends CustomPainter {
+  const _Horizon(this.night, this.rain);
+  final bool rain;
+  final bool night;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final glow = Offset(w * .85, h * .24);
+    canvas.drawCircle(
+      glow,
+      95,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [Color(night ? 0x35b3cbff : 0x45ffdf86), Colors.transparent],
+        ).createShader(Rect.fromCircle(center: glow, radius: 95)),
+    );
+    if (night) {
+      for (int i = 1; i <= 22; i++) {
+        canvas.drawCircle(
+          Offset(w * ((37 * i) % 101) / 101, h * ((i * 31) % 71) / 100),
+          i % 3 == 0 ? 1.1 : .65,
+          Paint()..color = const Color(0x77ffffff),
+        );
+      }
+    }
+    if (!night && !rain && w >= 310 && h > 180) {
+      canvas.save();
+      canvas.translate(w - 53, 79);
+      final stem = Path()
+        ..moveTo(0, 0)
+        ..quadraticBezierTo(17, 24, 21, 83);
+      canvas.drawPath(
+        stem,
+        Paint()
+          ..color = const Color(0x885b943e)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4,
+      );
+      canvas.rotate(-.26);
+      canvas.scale(1, .73);
+      for (int i = 0; i < 13; i++) {
+        canvas.rotate(6.2831853 / 13);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: const Offset(0, 20),
+            width: 10,
+            height: i.isEven ? 30 : 27,
+          ),
+          Paint()..color = Color(i.isEven ? 0xf2fffae0 : 0xd0fffcf1),
+        );
+      }
+      canvas.drawCircle(
+        Offset.zero,
+        11,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xffffe871), Color(0xffed9218)],
+          ).createShader(const Rect.fromLTRB(-11, -11, 11, 11)),
+      );
+      canvas.restore();
+    } else if (rain) {
+      for (int i = 0; i < 28; i++) {
+        final start = Offset(
+          w * ((i * 41) % 103) / 103,
+          h * ((i * 37) % 97) / 97,
+        );
+        canvas.drawLine(
+          start,
+          start + const Offset(-3, 7),
+          Paint()
+            ..color = const Color(0x36b9f6ff)
+            ..strokeWidth = 1.3,
+        );
+      }
+    }
+    for (int i = 0; i < 2; i++) {
+      final p = Path()
+        ..moveTo(0, h * (.75 - i * .19))
+        ..quadraticBezierTo(w * .32, h * (.24 + i * .65), w * .6, h * .63)
+        ..quadraticBezierTo(w * .8, h * (.9 - i * .44), w, h * .47)
+        ..lineTo(w, h)
+        ..lineTo(0, h)
+        ..close();
+      canvas.drawPath(
+        p,
+        Paint()..color = Color(i == 0 ? 0x25163445 : 0x33022230),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Horizon old) => night != old.night || rain != old.rain;
 }
 
 class DayTools extends StatefulWidget {
@@ -178,57 +534,99 @@ class DayTools extends StatefulWidget {
 class _DayToolsState extends State<DayTools> {
   DayState get day => widget.state;
   final query = TextEditingController();
-  bool searching = false;
+  bool searching = false, scheduling = false;
   List results = [];
   String? error;
   @override
   void dispose() {
+    cityFocus.dispose();
     query.dispose();
     super.dispose();
   }
 
-  Future<void> search() async {
-    if (searching || query.text.trim().isEmpty) return;
+  Future<void> search({bool here = false}) async {
+    if (searching || day.busy || !here && query.text.trim().isEmpty) return;
     setState(() {
       searching = true;
       error = null;
       results = [];
     });
     try {
-      results = await day.search(query.text.trim());
-      if (results.isEmpty) error = 'Không tìm thấy thành phố.';
+      if (here) {
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission != LocationPermission.whileInUse &&
+            permission != LocationPermission.always) {
+          throw const FormatException(
+            'Chưa cấp quyền vị trí. Bạn có thể nhập tên thành phố.',
+          );
+        }
+        final p = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.low,
+            timeLimit: Duration(seconds: 15),
+          ),
+        );
+        if (mounted) {
+          await day.load({
+            'latitude': p.latitude,
+            'longitude': p.longitude,
+            'name': 'Vị trí của tôi',
+          });
+        }
+      } else {
+        results = await day.search(query.text.trim());
+        if (results.isEmpty) error = 'Không tìm thấy thành phố.';
+      }
+    } on FormatException catch (e) {
+      error = e.message;
     } catch (_) {
-      error = 'Chưa tìm được thành phố. Thử lại sau.';
+      error = 'Chưa xác định được vị trí. Thử tìm theo tên thành phố.';
     } finally {
       if (mounted) setState(() => searching = false);
     }
   }
 
-  Future<void> alarm({bool show = false}) async {
-    final t = show
-        ? null
-        : await showTimePicker(context: context, initialTime: TimeOfDay.now());
-    if (!mounted || (!show && t == null)) return;
-    if (day.android) {
-      try {
-        await const MethodChannel('aio/alarm').invokeMethod(
-          show ? 'show' : 'set',
-          {'hour': t?.hour, 'minute': t?.minute},
-        );
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Không mở được ứng dụng Đồng hồ trên máy.'),
+  Future<void> alarm([int? remove]) async {
+    if (scheduling) return;
+    final time = remove == null
+        ? await showTimePicker(context: context, initialTime: TimeOfDay.now())
+        : null;
+    if (!mounted || remove == null && time == null) return;
+    setState(() => scheduling = true);
+    try {
+      await day.modifyAlarm(value: time, remove: remove);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is FormatException
+                  ? e.message
+                  : 'Chưa đặt được báo thức. Kiểm tra quyền thông báo.',
             ),
-          );
-        }
+          ),
+        );
       }
-    } else {
-      day.setAlarm(t);
+    } finally {
+      if (mounted) setState(() => scheduling = false);
     }
   }
 
+  void details() {
+    if (day.report != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => WeatherDetails(day.report!)),
+      );
+    } else {
+      FocusScope.of(context).requestFocus(cityFocus);
+    }
+  }
+
+  final cityFocus = FocusNode();
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Đồng hồ và thời tiết')),
@@ -236,51 +634,53 @@ class _DayToolsState extends State<DayTools> {
       child: ListenableBuilder(
         listenable: day,
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           children: [
-            AioSummary(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('${weekdayLabel(day.now)} · ${dateLabel(day.now)}'),
-                    AioTotal(_clock(day.now)),
-                    const Text('Giờ thiết bị'),
-                  ],
-                ),
+            WeatherPanel(day, details),
+            if (day.report != null)
+              TextButton.icon(
+                onPressed: details,
+                icon: const Icon(Icons.insights),
+                label: const Text('Dự báo chi tiết'),
+              ),
+            AioSection(
+              'Báo thức',
+              action: IconButton(
+                tooltip: 'Thêm báo thức',
+                onPressed: scheduling ? null : () => alarm(),
+                icon: const Icon(Icons.add_alarm),
               ),
             ),
-            const AioSection('Báo thức'),
-            Text(
-              day.android
-                  ? 'Xác nhận và quản lý báo thức trong ứng dụng Đồng hồ của máy.'
-                  : 'Chỉ nhắc khi All in one đang mở và màn hình hoạt động. Đóng ứng dụng sẽ hủy hẹn.',
-            ),
-            Wrap(
-              spacing: 8,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: () => alarm(),
-                  icon: const Icon(Icons.alarm_add),
-                  label: const Text('Đặt giờ'),
+            if (day.alarms.times.isEmpty)
+              Card(
+                child: ListTile(
+                  leading: const AioIcon(Icons.alarm),
+                  title: const Text('Đặt báo thức'),
+                  subtitle: const Text('Theo giờ trên thiết bị'),
+                  onTap: scheduling ? null : () => alarm(),
                 ),
-                if (day.android)
-                  TextButton(
-                    onPressed: () => alarm(show: true),
-                    child: const Text('Mở Đồng hồ'),
+              ),
+            for (final entry
+                in day.alarms.times.entries.toList()
+                  ..sort((a, b) => a.value.compareTo(b.value)))
+              Card(
+                child: ListTile(
+                  title: Text(
+                    _clock(entry.value),
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                if (day.alarm != null)
-                  TextButton(
-                    onPressed: () => day.setAlarm(null),
-                    child: Text(
-                      'Hủy lúc ${_clock(day.alarm!)} · ${dateLabel(day.alarm!)}',
-                    ),
+                  subtitle: Text(dateLabel(entry.value)),
+                  trailing: IconButton(
+                    onPressed: scheduling ? null : () => alarm(entry.key),
+                    tooltip: 'Hủy báo thức',
+                    icon: const Icon(Icons.delete_outline),
                   ),
-              ],
-            ),
+                ),
+              ),
+            if (!LocalAlarms.native)
+              const Text('Trên web, giữ ứng dụng mở để nhận lời nhắc.'),
             AioSection(
-              'Thời tiết',
+              'Địa điểm',
               action: day.place == null
                   ? null
                   : IconButton(
@@ -291,6 +691,7 @@ class _DayToolsState extends State<DayTools> {
             ),
             TextField(
               controller: query,
+              focusNode: cityFocus,
               onSubmitted: (_) => search(),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
@@ -303,10 +704,15 @@ class _DayToolsState extends State<DayTools> {
                 ),
               ),
             ),
+            TextButton.icon(
+              onPressed: () => search(here: true),
+              icon: const Icon(Icons.my_location),
+              label: const Text('Dùng vị trí hiện tại'),
+            ),
             if (searching || day.busy) const LinearProgressIndicator(),
-            if (error != null || day.error != null)
+            if (error != null)
               Text(
-                error ?? day.error!,
+                error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             for (final city in results)
@@ -328,32 +734,77 @@ class _DayToolsState extends State<DayTools> {
                         day.load(city);
                       },
               ),
-            if (day.current != null) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(day.summary),
-                subtitle: Text(
-                  '${_weather(day.current!["weather_code"])} · Độ ẩm ${day.current!["relative_humidity_2m"]}% · Cập nhật ${_clock(day.updated!)}',
-                ),
-              ),
-              for (int i = 0; i < 3; i++)
-                Card(
-                  child: ListTile(
-                    title: Text(
-                      '${dateLabel(DateTime.parse(day.daily!["time"][i]))} · ${_weather(day.daily!["weather_code"][i])}',
-                    ),
-                    subtitle: Text(
-                      '${day.daily!["temperature_2m_min"][i]}° – ${day.daily!["temperature_2m_max"][i]}°C',
-                    ),
-                  ),
-                ),
-            ],
+            const Text(
+              'Tọa độ làm tròn được gửi đến dịch vụ dự báo. Chỉ lấy vị trí khi bạn nhấn nút.',
+            ),
             TextButton(
               onPressed: () => launchUrl(Uri.parse('https://open-meteo.com/')),
-              child: const Text('Dữ liệu thời tiết từ Open-Meteo'),
+              child: const Text('Tìm địa điểm với Open-Meteo'),
             ),
           ],
         ),
+      ),
+    ),
+  );
+}
+
+class WeatherDetails extends StatelessWidget {
+  const WeatherDetails(this.r, {super.key});
+  final Map r;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(r['city'])),
+    body: AioColumn(
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: ListTile(
+              leading: AioIcon(_symbol(r)),
+              title: Text('${r["temp"]}°C · ${r["text"]}'),
+              subtitle: Text(
+                'Cảm giác ${r["feels"]}°C\nĐộ ẩm ${r["humidity"]}% · Gió ${r["wind"]} km/h',
+              ),
+            ),
+          ),
+          const AioSection('12 giờ tới'),
+          SizedBox(
+            height: 152,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final h in r['hourly'])
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          Text(h['time'].substring(11, 16)),
+                          Icon(_symbol(h)),
+                          Text('${h["temp"]}°'),
+                          Text('${h["rain"] ?? "–"}% mưa'),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const AioSection('5 ngày tới'),
+          for (final d in r['daily'])
+            ListTile(
+              leading: AioIcon(_symbol(d)),
+              title: Text(
+                '${dateLabel(DateTime.parse(d["time"].substring(0, 10)))} · ${d["text"]}',
+              ),
+              subtitle: Text('${d["low"]}° – ${d["high"]}°C'),
+            ),
+          TextButton(
+            onPressed: () => launchUrl(Uri.parse(r['link'])),
+            child: Text('Dữ liệu từ ${r["source"]}'),
+          ),
+        ],
       ),
     ),
   );

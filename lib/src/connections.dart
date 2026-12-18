@@ -2,10 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import 'aio_ui.dart';
 import 'expense.dart';
+import 'friend_qr.dart';
+import 'circle_space.dart';
 import 'tily_account.dart';
 
 class Connections extends StatefulWidget {
-  const Connections(this.session, {super.key});
+  const Connections(
+    this.session, {
+    super.key,
+    this.inviting = false,
+    this.recipient,
+  });
+  final bool inviting;
+  final String? recipient;
   final TiLySession session;
   @override
   State<Connections> createState() => _ConnectionsState();
@@ -15,7 +24,27 @@ class _ConnectionsState extends State<Connections> {
   TiLyAccountClient get client => widget.session.client;
   late Future<List<dynamic>> data = client.circles();
   bool saving = false;
-  void refresh() => setState(() => data = client.circles());
+  @override
+  void initState() {
+    super.initState();
+    if (widget.inviting) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) invite();
+      });
+    }
+  }
+
+  Future<void> qr() async {
+    final user = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => FriendQr(widget.session.user.username)),
+    );
+    if (user != null && mounted) await invite(null, user);
+  }
+
+  void refresh() => setState(() {
+    data = client.circles();
+  });
   Future<void> change(Future<void> Function() task) async {
     if (saving || !mounted) return;
     setState(() => saving = true);
@@ -39,8 +68,10 @@ class _ConnectionsState extends State<Connections> {
     }
   }
 
-  Future<void> invite([String? id]) async {
-    String name = '', username = '', kind = 'couple';
+  Future<void> invite([String? id, String? person]) async {
+    String name = '',
+        username = person ?? (id == null ? widget.recipient : null) ?? '',
+        kind = 'couple';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -73,7 +104,8 @@ class _ConnectionsState extends State<Connections> {
                   decoration: const InputDecoration(labelText: 'Tên liên kết'),
                 ),
               ],
-              TextField(
+              TextFormField(
+                initialValue: username,
                 maxLength: 32,
                 onChanged: (v) => update(() => username = v.trim()),
                 decoration: const InputDecoration(
@@ -118,7 +150,7 @@ class _ConnectionsState extends State<Connections> {
         scrollable: true,
         title: Text('$action?'),
         content: const Text(
-          'Quyền xem dữ liệu qua liên kết này sẽ kết thúc. Sổ riêng vẫn được giữ lại.',
+          'Quyền xem dữ liệu qua liên kết này sẽ kết thúc. Sổ riêng vẫn được giữ lại. Thư của thành viên rời liên kết sẽ bị xóa. Giải tán sẽ xóa cả kế hoạch và chuyến đi.',
         ),
         actions: [
           TextButton(
@@ -179,6 +211,37 @@ class _ConnectionsState extends State<Connections> {
                 ],
               ),
             ] else ...[
+              if ((c['unread'] ?? 0) > 0)
+                TextButton.icon(
+                  onPressed: () async {
+                    await Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            CircleSpace(widget.session, c, inbox: true),
+                      ),
+                    );
+                    if (mounted) refresh();
+                  },
+                  icon: const Icon(Icons.mark_email_unread_outlined),
+                  label: Text('${c["unread"]} thư chưa đọc'),
+                ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: () async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CircleSpace(widget.session, c),
+                    ),
+                  );
+                  if (mounted) refresh();
+                },
+                icon: Icon(
+                  group ? Icons.luggage_outlined : Icons.favorite_outline,
+                ),
+                label: Text(group ? 'Chuyến đi và thư' : 'Hẹn hò và thư'),
+              ),
               for (final m in c['members'])
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -266,6 +329,11 @@ class _ConnectionsState extends State<Connections> {
     appBar: AppBar(
       title: const Text('Liên kết'),
       actions: [
+        IconButton(
+          tooltip: 'Mã QR của tôi',
+          onPressed: qr,
+          icon: const Icon(Icons.qr_code_rounded),
+        ),
         IconButton(
           onPressed: refresh,
           tooltip: 'Tải lại',

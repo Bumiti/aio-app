@@ -1,3 +1,7 @@
+import 'package:video_player/video_player.dart';
+
+VideoPlayerController videoAt(String path) =>
+    throw UnsupportedError('Chỉ hỗ trợ phát tệp cục bộ trên điện thoại.');
 const musicFilesAvailable = false;
 
 Future<String> localMusicPath(String userId, String fileId) async =>

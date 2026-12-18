@@ -34,6 +34,7 @@ internal static class Community
             WHERE u.normalized_username IN ('BUMITI','LYLY') ON CONFLICT DO NOTHING;
             """);
         await init.ExecuteNonQueryAsync();
+        await CircleSpace.Init(db);
     }
 
     public static void Map(WebApplication app, AccountStore accounts, NpgsqlDataSource db, ExpenseDatabase ledger)
@@ -49,12 +50,17 @@ internal static class Community
             http.Items[typeof(Account)] = me;
             return await next(c);
         });
+        CircleSpace.Map(group, db);
         group.MapGet("", async (HttpContext http, CancellationToken ct) =>
         {
             await using var list = db.CreateCommand("""
                 SELECT coalesce(json_agg(row_to_json(t) ORDER BY t.name),'[]')::text FROM (
                     SELECT c.id,c.kind,c.name,u.username AS creator,c.owner=@me AS owner,m.accepted,
                         m.expenses,m.notes,m.share_all AS "all",
+                        CASE WHEN m.accepted THEN (
+                            SELECT count(*) FROM aio_letters l WHERE l.circle=c.id AND l.recipient=@me
+                            AND l.arrival<=now() AND l.opened IS NULL
+                        ) ELSE 0 END AS unread,
                         CASE WHEN m.accepted THEN (SELECT json_agg(json_build_object('name',p.username,'accepted',n.accepted,
                             'id',p.id,'sharing',n.expenses) ORDER BY p.username)
                             FROM aio_members n JOIN tily_users p ON p.id=n.member WHERE n.circle=m.circle)
@@ -96,7 +102,7 @@ internal static class Community
             }
             await using var invite = new NpgsqlCommand("""
                 INSERT INTO aio_members(circle,member) SELECT @id,id FROM tily_users
-                WHERE normalized_username=@username AND active AND id<>@me AND role='member' ON CONFLICT DO NOTHING
+                WHERE normalized_username=@username AND active AND id<>@me AND role IN ('member','admin') ON CONFLICT DO NOTHING
                 """, conn, tx);
             invite.Parameters.AddWithValue("id", circle.Value);
             invite.Parameters.AddWithValue("me", me);

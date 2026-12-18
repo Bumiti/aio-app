@@ -89,6 +89,8 @@ class MusicTrack {
   final Uri? thumbnail;
   final Set<String> albumIds;
 
+  bool get video => file?.endsWith('.mp4') == true;
+  String get extension => video ? 'mp4' : 'mp3';
   String? get videoId => link == null ? null : youTubeVideoId(link!);
 
   MusicTrack edited({
