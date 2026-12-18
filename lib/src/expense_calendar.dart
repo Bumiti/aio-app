@@ -7,6 +7,8 @@ class ExpenseCalendar extends StatelessWidget {
   const ExpenseCalendar({
     super.key,
     required this.month,
+    this.weekly = false,
+    this.onWeekly,
     required this.selected,
     required this.totals,
     required this.onSelect,
@@ -15,6 +17,8 @@ class ExpenseCalendar extends StatelessWidget {
     required this.onChooseMonth,
   });
 
+  final bool weekly;
+  final ValueChanged<bool>? onWeekly;
   final DateTime month;
   final DateTime selected;
   final Map<DateTime, int> totals;
@@ -28,6 +32,10 @@ class ExpenseCalendar extends StatelessWidget {
     final first = DateTime(month.year, month.month);
     final days = DateUtils.getDaysInMonth(first.year, first.month);
     final offset = first.weekday - 1;
+    final start = (selected.day - 1 + offset) ~/ 7;
+    DateTime shift(int n) =>
+        DateTime(selected.year, selected.month, selected.day + n * 7);
+    void move(int n) => weekly ? onSelect(shift(n)) : onMonth(n);
     final colors = Theme.of(context).colorScheme;
     final dayHeight = MediaQuery.textScalerOf(context).scale(14) > 22
         ? 58.0
@@ -43,10 +51,13 @@ class ExpenseCalendar extends StatelessWidget {
             Row(
               children: [
                 IconButton(
-                  tooltip: 'Tháng trước',
-                  onPressed: first.year == 2000 && first.month == 1
+                  tooltip: weekly ? 'Tuần trước' : 'Tháng trước',
+                  onPressed:
+                      (weekly
+                          ? shift(-1).year < 2000
+                          : first.year == 2000 && first.month == 1)
                       ? null
-                      : () => onMonth(-1),
+                      : () => move(-1),
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
                 Expanded(
@@ -56,10 +67,13 @@ class ExpenseCalendar extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Tháng sau',
-                  onPressed: first.year == 2100 && first.month == 12
+                  tooltip: weekly ? 'Tuần sau' : 'Tháng sau',
+                  onPressed:
+                      (weekly
+                          ? shift(1).year > 2100
+                          : first.year == 2100 && first.month == 12)
                       ? null
-                      : () => onMonth(1),
+                      : () => move(1),
                   icon: const Icon(Icons.chevron_right_rounded),
                 ),
               ],
@@ -78,7 +92,11 @@ class ExpenseCalendar extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            for (var week = 0; week * 7 < offset + days; week++)
+            for (
+              var week = weekly ? start : 0;
+              weekly ? week == start : week * 7 < offset + days;
+              week++
+            )
               Row(
                 children: [
                   for (var weekday = 0; weekday < 7; weekday++)
@@ -93,12 +111,21 @@ class ExpenseCalendar extends StatelessWidget {
                     ),
                 ],
               ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: onToday,
-                child: const Text('Hôm nay'),
-              ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              children: [
+                if (onWeekly != null)
+                  for (final w in [true, false])
+                    ChoiceChip(
+                      showCheckmark: false,
+                      label: Text(w ? 'Tuần' : 'Tháng'),
+                      selected: weekly == w,
+                      onSelected: (_) => onWeekly!(w),
+                    ),
+                TextButton(onPressed: onToday, child: const Text('Hôm nay')),
+              ],
             ),
           ],
         ),
@@ -113,8 +140,11 @@ class ExpenseCalendar extends StatelessWidget {
     ColorScheme colors,
     double height,
   ) {
-    if (number < 1 || number > numberOfDays) return SizedBox(height: height);
+    if (!weekly && (number < 1 || number > numberOfDays)) {
+      return SizedBox(height: height);
+    }
     final date = DateTime(first.year, first.month, number);
+    if (date.year < 2000 || date.year > 2100) return SizedBox(height: height);
     final today = DateUtils.isSameDay(date, DateTime.now());
     final active = DateUtils.isSameDay(date, selected);
     final total = totals[date];

@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'aio_entrance.dart';
 import 'aio_ui.dart';
 import 'app_preferences.dart';
+import 'connections.dart';
+import 'day_tools.dart';
 import 'expense.dart';
 import 'expense_categories.dart';
 import 'expense_feed.dart';
@@ -28,6 +31,8 @@ enum _Tool {
   music('Nhạc MP3', Icons.library_music_outlined, Color(0xff8b459a)),
   files('Tệp và ảnh', Icons.folder_copy_outlined, Color(0xff1c6d90)),
   vault('Kho mật khẩu', Icons.lock_outline, Color(0xffa64463)),
+  connections('Liên kết', Icons.people_outline, Color(0xff236b68)),
+  clock('Đồng hồ', Icons.alarm_outlined, Color(0xff4560a3)),
   admin('Quản trị', Icons.admin_panel_settings_outlined, Color(0xff545eb2));
 
   const _Tool(this.label, this.icon, this.color);
@@ -57,6 +62,24 @@ class AioHome extends StatefulWidget {
 }
 
 class _AioHomeState extends State<AioHome> {
+  late DayState _day = _newDay();
+  DayState _newDay() => DayState(widget.account.user.id, () {
+    if (!mounted) return;
+    SystemSound.play(SystemSoundType.alert);
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.alarm),
+        title: const Text('Đến giờ rồi!'),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tắt báo thức'),
+          ),
+        ],
+      ),
+    );
+  });
   int _tab = 0;
   bool _hidden = false;
   late ExpenseFeed _feed;
@@ -69,6 +92,7 @@ class _AioHomeState extends State<AioHome> {
 
   @override
   void dispose() {
+    _day.dispose();
     _feed.dispose();
     _searchText.dispose();
     super.dispose();
@@ -82,7 +106,12 @@ class _AioHomeState extends State<AioHome> {
       MaterialPageRoute(
         builder: (_) => ExpenseForm(
           expense: expense,
-          personalBook: widget.account.user.isGuest,
+          personalBook:
+              widget.account.user.personalLedger || widget.account.user.isGuest,
+          canShare:
+              widget.account.user.personalLedger &&
+              !widget.account.user.isGuest,
+          cloud: widget.account.user.personalLedger,
           categories: _categories,
           onSave: widget.store.save,
         ),
@@ -109,6 +138,10 @@ class _AioHomeState extends State<AioHome> {
   @override
   void didUpdateWidget(AioHome oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.account.user.id != widget.account.user.id) {
+      _day.dispose();
+      _day = _newDay();
+    }
     if (!_feed.belongsTo(widget.store, widget.account)) {
       _feed.dispose();
       _startFeed();
@@ -117,6 +150,9 @@ class _AioHomeState extends State<AioHome> {
 
   Iterable<_Tool> get _tools => _Tool.values.where(
     (tool) =>
+        (tool != _Tool.connections ||
+            (!widget.account.user.isGuest &&
+                widget.account.user.personalLedger)) &&
         (tool != _Tool.admin || widget.account.user.isAdmin) &&
         (tool != _Tool.vault || !kIsWeb),
   );
@@ -145,6 +181,8 @@ class _AioHomeState extends State<AioHome> {
     _Tool.music => TiLyMusic(session: widget.account),
     _Tool.files => TiLyFiles(user: widget.account.user),
     _Tool.vault => TiLyVault(session: widget.account),
+    _Tool.clock => DayTools(_day),
+    _Tool.connections => Connections(widget.account),
     _Tool.admin => TiLyAdmin(session: widget.account),
   });
 
@@ -307,7 +345,9 @@ class _AioHomeState extends State<AioHome> {
     final now = DateTime.now();
     final entries = _feed.entries;
     final monthly = entries?.where((e) => DateUtils.isSameMonth(e.date, now));
-    final tools = _tools.where((t) => t != _Tool.admin).toList();
+    final tools = _tools
+        .where((t) => !widget.account.user.isGuest || t != _Tool.clock)
+        .toList();
     final large = MediaQuery.textScalerOf(context).scale(14) > 17;
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -363,6 +403,15 @@ class _AioHomeState extends State<AioHome> {
             ],
           ),
           const SizedBox(height: 20),
+          if (!widget.account.user.personalLedger)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Máy chủ cũ đang dùng sổ gia đình. Tách sổ, liên kết và lặp khoản chi cần máy chủ 2.0.1.',
+                ),
+              ),
+            ),
           if (_failed && entries == null)
             Card(
               child: AioStateView('Chưa tải được chi tiêu', onRetry: _refresh),
@@ -430,7 +479,14 @@ class _AioHomeState extends State<AioHome> {
               trailing: const Icon(Icons.refresh),
               onTap: _refresh,
             ),
-          const AioSection('Tiện ích'),
+          AioSection(
+            'Tiện ích',
+            action: IconButton(
+              tooltip: 'Đồng hồ, thời tiết và báo thức',
+              onPressed: () => _openTool(_Tool.clock),
+              icon: const Icon(Icons.access_time_rounded),
+            ),
+          ),
           Card(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -474,6 +530,8 @@ class _AioHomeState extends State<AioHome> {
               ),
             ),
           ),
+          if (!widget.account.user.isGuest)
+            DayCard(_day, () => _openTool(_Tool.clock)),
           if (entries != null && entries.isNotEmpty && !_hidden) ...[
             AioSection(
               'Chi gần đây',
@@ -490,6 +548,8 @@ class _AioHomeState extends State<AioHome> {
               ),
             ),
           ],
+          if (widget.account.user.isGuest)
+            DayCard(_day, () => _openTool(_Tool.clock)),
         ],
       ),
     );
@@ -529,7 +589,9 @@ class _AioHomeState extends State<AioHome> {
 
   Widget _search() {
     final matches = _tools.where(
-      (tool) => searchText(tool.label).contains(_query),
+      (tool) => searchText(
+        tool == _Tool.clock ? 'Đồng hồ thời tiết báo thức' : tool.label,
+      ).contains(_query),
     );
     return ListView(
       padding: AioStyle.content,

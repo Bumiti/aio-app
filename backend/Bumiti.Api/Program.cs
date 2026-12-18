@@ -1,6 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
@@ -46,7 +44,8 @@ if (args is ["--import", var seedPath])
     return;
 }
 
-var exportKey = ReadExportKey();
+builder.Services.AddHttpClient("mail", c => c.Timeout = TimeSpan.FromSeconds(12));
+builder.Services.AddSingleton(accounts);
 builder.Services.AddSingleton<YouTubeAudio>();
 builder.Services.AddHttpClient<YouTubeMetadata>(client =>
 {
@@ -63,6 +62,12 @@ builder.Services.AddRateLimiter(options =>
         policy.Window = TimeSpan.FromMinutes(1);
         policy.QueueLimit = 0;
     });
+    options.AddFixedWindowLimiter("account-email", policy =>
+    {
+        policy.PermitLimit = 24;
+        policy.Window = TimeSpan.FromMinutes(1);
+        policy.QueueLimit = 0;
+    });
     options.AddFixedWindowLimiter("music-download", policy =>
     {
         policy.PermitLimit = 8;
@@ -74,6 +79,7 @@ await accounts.Initialize(initialBumit, initialLyLy, initialAdmin);
 await db.Init();
 if (!await accounts.HasActiveAdmin())
     throw new InvalidOperationException("Provision an active All in one administrator before starting the service.");
+await Community.Initialize(dataSource);
 var app = builder.Build();
 app.UseExceptionHandler(exceptionApp => exceptionApp.Run(context =>
     Results.Problem(statusCode: 500, title: "Không xử lý được yêu cầu.").ExecuteAsync(context)));
@@ -82,16 +88,12 @@ app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
 });
+ActivityLog.Install(app);
 app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 AccountEndpoints.Map(app, accounts, db);
-app.MapGet("/api/expenses/export", async (HttpContext context, CancellationToken ct) =>
-{
-    context.Response.Headers.CacheControl = "no-store";
-    return MatchesExportKey(context.Request)
-        ? Results.Ok(await db.List(null, null, null, ct))
-        : Results.Unauthorized();
-});
+Community.Map(app, accounts, dataSource, db);
+app.MapGet("/api/expenses/export", () => Results.StatusCode(410));
 var api = app.MapGroup("/api/expenses");
 api.AddEndpointFilter(async (ctx, next) =>
 {
@@ -106,7 +108,7 @@ api.AddEndpointFilter(async (ctx, next) =>
 api.MapGet("", async (HttpContext context, DateOnly? from, DateOnly? to, bool? catalog, CancellationToken ct) =>
 {
     if (from > to) return Results.BadRequest();
-    var rows = await db.List(AccountEndpoints.Current(context).GuestId, from, to, ct);
+    var rows = await db.List(AccountEndpoints.Current(context).Id, from, to, ct);
     return Results.Ok(catalog == true ? rows : rows.Select(e => Expense.IsCustom(e.Category)
         ? e with { Category = "other" } : e));
 });
@@ -117,8 +119,8 @@ api.MapPost("", async (HttpContext context, Expense expense, CancellationToken c
     {
         var account = AccountEndpoints.Current(context);
         var clean = CleanForAccount(expense, account);
-        if (!await db.HasCategory(account.GuestId, clean.Category, ct)) return Results.BadRequest();
-        var saved = await db.Save(account.GuestId, clean, adding: true, ct);
+        if (!await db.HasCategory(account.Id, clean.Category, ct)) return Results.BadRequest();
+        var saved = await db.Save(account.Id, clean, adding: true, ct);
         return saved ? Results.NoContent() : Results.Conflict();
     }
     catch (ValidationException error) { return Results.BadRequest(new { error = error.Message }); }
@@ -131,8 +133,8 @@ api.MapPut("/{id:guid}", async (HttpContext context, Guid id, Expense expense, b
     {
         var account = AccountEndpoints.Current(context);
         var clean = CleanForAccount(expense, account);
-        if (!await db.HasCategory(account.GuestId, clean.Category, ct)) return Results.BadRequest();
-        var changed = await db.Save(account.GuestId, clean, adding: false, ct,
+        if (!await db.HasCategory(account.Id, clean.Category, ct)) return Results.BadRequest();
+        var changed = await db.Save(account.Id, clean, adding: false, ct,
             preserveCustom: catalog != true && clean.Category == "other");
         return changed ? Results.NoContent() : Results.NotFound();
     }
@@ -141,7 +143,7 @@ api.MapPut("/{id:guid}", async (HttpContext context, Guid id, Expense expense, b
 
 api.MapDelete("/{id:guid}", async (HttpContext context, Guid id, CancellationToken ct) =>
 {
-    await db.Remove(AccountEndpoints.Current(context).GuestId, id, ct);
+    await db.Remove(AccountEndpoints.Current(context).Id, id, ct);
     return Results.NoContent();
 });
 
@@ -150,22 +152,5 @@ await app.RunAsync();
 static Expense CleanForAccount(Expense input, Account account)
 {
     var expense = input.Clean();
-    return account.IsGuest ? expense with { Book = "bumiti", Shared = false } : expense;
+    return expense with { Book = "bumiti", Shared = !account.IsGuest && expense.Shared };
 }
-
-byte[]? ReadExportKey()
-{
-    var value = builder.Configuration["Bumiti:ExportKey"];
-    if (string.IsNullOrWhiteSpace(value)) return null;
-    if (value.Length < 32 || value.Any(char.IsWhiteSpace))
-        throw new InvalidOperationException("Set Bumiti__ExportKey to a random key of at least 32 characters.");
-    return Hash(value);
-}
-
-bool MatchesExportKey(HttpRequest request)
-{
-    var header = request.Headers.Authorization.ToString();
-    return exportKey is not null && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-        && CryptographicOperations.FixedTimeEquals(exportKey, Hash(header[7..]));
-}
-static byte[] Hash(string value) => SHA256.HashData(Encoding.UTF8.GetBytes(value));

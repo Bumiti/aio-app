@@ -11,6 +11,10 @@ import 'package:bumiti_expenses/src/expense_settings.dart';
 import 'package:bumiti_expenses/src/expense_store.dart';
 import 'package:bumiti_expenses/src/tily_account.dart';
 import 'package:bumiti_expenses/src/tily_admin.dart';
+import 'package:bumiti_expenses/src/connections.dart';
+import 'package:bumiti_expenses/src/email_access.dart';
+import 'package:bumiti_expenses/src/day_tools.dart';
+import 'package:bumiti_expenses/src/activity_view.dart';
 import 'package:bumiti_expenses/src/tily_file_store.dart';
 import 'package:bumiti_expenses/src/tily_files_native.dart';
 import 'package:bumiti_expenses/src/tily_music.dart';
@@ -46,6 +50,40 @@ class _EmptyFiles extends TiLyFileStore {
 class _Catalogue extends TiLyAccountClient {
   const _Catalogue();
   @override
+  Future<List<dynamic>> circles() async => [
+    {
+      'id': 'pair',
+      'name': 'Kế hoạch tháng',
+      'creator': 'An',
+      'kind': 'couple',
+      'owner': false,
+      'accepted': true,
+      'expenses': true,
+      'all': false,
+      'notes': false,
+      'members': [
+        {'name': 'An', 'accepted': true, 'sharing': false},
+        {'name': 'Minh', 'accepted': true, 'sharing': true},
+      ],
+    },
+  ];
+  @override
+  Future<Map<String, dynamic>> activity() async => {
+    'users': [
+      {'username': 'Minh', 'at': '2026-12-18T12:00:00', 'online': true},
+    ],
+    'logs': [
+      {
+        'route': '/api/expenses',
+        'username': 'Minh',
+        'at': '2026-12-18T12:00:00',
+        'status': 200,
+        'method': 'GET',
+        'ms': 42,
+      },
+    ],
+  };
+  @override
   Future<List<TiLyUser>> users() async => [
     _account.user,
     const TiLyUser('mock', 'LyLy', 'member', true),
@@ -56,7 +94,7 @@ class _Catalogue extends TiLyAccountClient {
 }
 
 const _account = TiLySession(
-  TiLyUser('00000000-0000-0000-0000-000000000001', 'Bumiti', 'admin', true),
+  TiLyUser('00000000-0000-0000-0000-000000000001', 'Admin', 'admin', true),
   _Catalogue(),
 );
 
@@ -303,7 +341,20 @@ void main() {
       expect(find.text('Cà phê sáng'), findsNothing);
       await tester.tap(find.text('Lịch'));
       await capture('calendar');
-      await show('add', ExpenseForm(onSave: store.save));
+      await tester.ensureVisible(find.text('Tuần'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tuần'));
+      await capture('week');
+      expect(find.byTooltip('Tuần sau'), findsOneWidget);
+      await show(
+        'add',
+        ExpenseForm(
+          onSave: store.save,
+          cloud: true,
+          personalBook: true,
+          canShare: true,
+        ),
+      );
       await tester.enterText(find.byKey(const ValueKey('amount')), '25,5');
       await tester.enterText(find.byKey(const ValueKey('title')), 'Ăn trưa');
       await capture('amount');
@@ -334,6 +385,14 @@ void main() {
       await show('profile', TiLyProfile(session: _account, onSaved: (_) {}));
       await show('vault', const TiLyVault(session: _account));
       await show('admin', const TiLyAdmin(session: _account));
+      await show('activity', const ActivityView(_Catalogue()));
+      await tester.tap(find.text('Log API'));
+      await capture('api');
+      await show('register', const EmailAccess(_Catalogue(), 'register'));
+      await show('connections', const Connections(_account));
+      final clock = DayState('fixture', () {});
+      await show('weather', DayTools(clock));
+      clock.dispose();
       await show('music', const TiLyMusic(session: _account));
       await show('files', TiLyFiles(user: _account.user, store: _EmptyFiles()));
       final screen = tester.element(find.byType(TiLyFiles));

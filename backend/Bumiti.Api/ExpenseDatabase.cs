@@ -38,6 +38,9 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
             );
             ALTER TABLE tily_categories ADD COLUMN IF NOT EXISTS icon varchar(16);
             ALTER TABLE aio_guest_categories ADD COLUMN IF NOT EXISTS icon varchar(16);
+            ALTER TABLE expenses ADD COLUMN IF NOT EXISTS recurrence text NOT NULL DEFAULT 'none';
+            ALTER TABLE aio_guest_expenses ADD COLUMN IF NOT EXISTS recurrence text NOT NULL DEFAULT 'none';
+            ALTER TABLE aio_guest_expenses ADD COLUMN IF NOT EXISTS generated_until date;
             CREATE INDEX IF NOT EXISTS aio_guest_expenses_date
                 ON aio_guest_expenses(guest_id,date DESC,updated_at DESC,id) WHERE deleted_at IS NULL;
             CREATE INDEX IF NOT EXISTS expenses_active_date
@@ -47,10 +50,44 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         await transaction.CommitAsync(ct);
     }
 
+    // Anchor each month to the original day (Jan 31 -> Feb 28 -> Mar 31).
+    // Lock templates and advance the watermark in the same statement as the insert.
+    public async Task Generate(Guid owner, CancellationToken ct)
+    {
+        await using var command = db.CreateCommand("""
+            WITH due AS MATERIALIZED (
+                SELECT *, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date today
+                FROM aio_guest_expenses WHERE guest_id=@owner AND recurrence <> 'none'
+                AND deleted_at IS NULL AND greatest(date,generated_until) < (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                ORDER BY id FOR UPDATE
+            ), periods AS (
+                SELECT *, CASE recurrence WHEN 'daily' THEN interval '1 day' WHEN 'weekly' THEN interval '7 days'
+                    ELSE interval '1 month' END AS step FROM due
+            ), occurrences AS (
+                SELECT p.*, (p.date + step * n)::date AS day
+                FROM periods p CROSS JOIN LATERAL generate_series(
+                    greatest(1, ((coalesce(generated_until,date) - date) /
+                      CASE recurrence WHEN 'daily' THEN 1 WHEN 'weekly' THEN 7 ELSE 31 END)),
+                    (today-date) / CASE recurrence WHEN 'daily' THEN 1 WHEN 'weekly' THEN 7 ELSE 28 END + 1
+                ) n
+            ), saved AS (
+                INSERT INTO aio_guest_expenses(guest_id,id,date,title,amount_vnd,category,book,shared,note)
+                SELECT guest_id,md5(id::text || ':' || (day-date '2000-01-01')::text)::uuid,day,title,amount_vnd,category,book,shared,note
+                FROM occurrences WHERE day>greatest(date,generated_until) AND day<=today
+                ON CONFLICT DO NOTHING
+            )
+            UPDATE aio_guest_expenses e SET generated_until=d.today FROM due d
+            WHERE e.guest_id=d.guest_id AND e.id=d.id
+            """);
+        command.Parameters.AddWithValue("owner", owner);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
     public async Task<List<Expense>> List(Guid? guestId, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
+        if (guestId is Guid owner) await Generate(owner, ct);
         await using var command = ScopedCommand(guestId, """
-            SELECT id, date, title, amount_vnd, category, book, shared, note
+            SELECT id, date, title, amount_vnd, category, book, shared, note, recurrence
             FROM {expenses} WHERE {scope} AND deleted_at IS NULL
             AND date BETWEEN @from AND @to
             ORDER BY date DESC, updated_at DESC, id
@@ -63,7 +100,7 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
             expenses.Add(new Expense(
                 reader.GetGuid(0), reader.GetFieldValue<DateOnly>(1), reader.GetString(2),
                 reader.GetInt64(3), reader.GetString(4), reader.GetString(5),
-                reader.GetBoolean(6), reader.GetString(7)));
+                reader.GetBoolean(6), reader.GetString(7), reader.GetString(8)));
         return expenses;
     }
 
@@ -105,15 +142,15 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
     }
 
     private const string AddSql = """
-        INSERT INTO {expenses} ({ownerColumn}id, date, title, amount_vnd, category, book, shared, note)
-        VALUES ({ownerValue}@id, @date, @title, @amount, @category, @book, @shared, @note)
+        INSERT INTO {expenses} ({ownerColumn}id, date, title, amount_vnd, category, book, shared, note, recurrence)
+        VALUES ({ownerValue}@id, @date, @title, @amount, @category, @book, @shared, @note, @recurrence)
         ON CONFLICT ({ownerColumn}id) DO NOTHING
         """;
 
     private const string ChangeSql = """
         UPDATE {expenses} SET date=@date, title=@title, amount_vnd=@amount,
             category=CASE WHEN @preserve_custom AND left(category,7)='custom_' THEN category ELSE @category END,
-            book=@book, shared=@shared, note=@note, updated_at=now()
+            book=@book, shared=@shared, note=@note, recurrence=@recurrence, updated_at=now()
         WHERE {scope} AND id=@id AND deleted_at IS NULL
         """;
 
@@ -129,7 +166,7 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         await using var retry = ScopedCommand(guestId, """
             SELECT EXISTS (SELECT 1 FROM {expenses} WHERE {scope} AND id=@id AND deleted_at IS NULL
                 AND date=@date AND title=@title AND amount_vnd=@amount AND category=@category
-                AND book=@book AND shared=@shared AND note=@note)
+                AND book=@book AND shared=@shared AND note=@note AND recurrence=@recurrence)
             """);
         AddParameters(retry, expense);
         return await retry.ExecuteScalarAsync(ct) is true;
@@ -186,5 +223,6 @@ internal sealed class ExpenseDatabase(NpgsqlDataSource db)
         command.Parameters.AddWithValue("book", expense.Book);
         command.Parameters.AddWithValue("shared", expense.Shared);
         command.Parameters.AddWithValue("note", expense.Note);
+        command.Parameters.AddWithValue("recurrence", expense.Recurrence);
     }
 }

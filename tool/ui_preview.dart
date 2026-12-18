@@ -21,6 +21,12 @@ void main() {
     'profile': 'Hồ sơ',
     'settings': 'Cài đặt',
     'admin': 'Quản trị',
+    'activity': 'Người dùng hoạt động',
+    'api': 'Log API',
+    'register': 'Đăng ký',
+    'connections': 'Liên kết',
+    'weather': 'Đồng hồ và thời tiết',
+    'week': 'Lịch tuần',
   };
   const modes = {
     'light': 'Sáng · 390 × 844',

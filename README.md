@@ -1,15 +1,23 @@
 # All in one · Sổ chi tiêu gia đình
 
-App Flutter cho iPhone và Android. Xem tổng theo tháng hoặc chạm ngày trên tab **Lịch** để xem các khoản hôm đó. Lọc theo sổ **Bumiti / Em bé** và theo chi chung hoặc riêng. Thanh dưới chuyển giữa **Home**, **Tìm kiếm** và **Cá nhân**. Từ Home, bạn có thể thêm nhanh, ẩn số tiền hoặc chạm vào khoản gần đây để sửa.
+App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch tuần và tháng, liên kết người yêu hoặc nhóm bạn, đồng hồ và thời tiết. Mỗi người tự chọn khoản muốn chia sẻ.
 
-[Tải APK Android 2.0.0](https://github.com/Bumiti/aio-app/releases/download/v2.0.0/All-in-one-Android-2.0.0.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md)
+[Tải APK Android 2.0.1](https://github.com/Bumiti/aio-app/releases/download/v2.0.1/All-in-one-Android-2.0.1.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md)
 
 - Khi thêm khoản chi, nhập **25** để lưu **25.000 ₫**, hoặc **25,5** để lưu **25.500 ₫**. App lưu số tiền theo đồng Việt Nam. Cờ **Chi chung** đánh dấu khoản chung và tổng tháng vẫn tính cả khoản.
 - Ngày mặc định là hôm nay. Thứ và tháng được tính tự động từ ngày.
-- Đăng nhập trên Android, iOS hoặc web. Thành viên gia đình dùng sổ chung. Mỗi Guest có sổ và danh mục riêng.
+- Đăng nhập trên Android, iOS hoặc web. Từ máy chủ 2.0.1, mỗi người có sổ và danh mục riêng. Guest không tham gia liên kết.
 - Trong **Cài đặt**, bật hoặc tắt giao diện tối và đổi màu chủ đạo. Mở **Danh mục** trên Home để quản lý nhãn, biểu tượng và màu.
-- Bản Android/iOS có kho mật khẩu trên thiết bị, tải MP3 từ URL trực tiếp, nhập MP3 và phát tệp đã lưu. Thư viện nhạc cũng lưu được liên kết YouTube để mở lại.
+- Bản Android/iOS có kho mật khẩu trên thiết bị, tải MP3 từ URL trực tiếp, nhập MP3 và phát tệp đã lưu. Video YouTube được hỗ trợ có thể chuyển sang MP3 qua máy chủ. Bản web gửi tệp tới mục Tải về của trình duyệt.
 - Xem [khởi tạo tài khoản và quản trị All in one](TAI-KHOAN.md) và [cấu hình backend](CAU-HINH-DB.md).
+
+## Sử dụng bản 2.0.1
+
+- Dùng **Đăng ký** để nhận mã xác minh. Với tài khoản cũ, mở **Cá nhân → Hồ sơ** để liên kết email trước khi cần đặt lại mật khẩu.
+- Mở **Liên kết** và mời theo tên đăng nhập. Chọn người yêu hoặc nhóm bạn. Sau khi người kia chấp nhận, mỗi bên tự bật chia sẻ. Mặc định chỉ các khoản đánh dấu **Chi chung** sẽ hiện khi bật. Kiểm tra kỹ trước khi bật chia sẻ cả khoản riêng hoặc ghi chú, kể cả các khoản cũ.
+- Chọn lặp ngày, tuần hoặc tháng trên khoản gốc. Khi đọc sổ, máy chủ bổ sung các kỳ đã đến hạn theo giờ Việt Nam. Ngày vượt độ dài tháng chuyển sang ngày cuối tháng. Đổi khoản gốc về **Không lặp** để dừng. Các kỳ đã tạo vẫn giữ nguyên. Chọn **Lưu và thêm tiếp** để nhập khoản mới cùng ngày.
+- Mở **Đồng hồ** để chọn thành phố. Ứng dụng gửi tên địa điểm và tọa độ thành phố cho [Open-Meteo](https://open-meteo.com/). Android mở ứng dụng Đồng hồ để xác nhận báo thức. Trình duyệt và iOS chỉ nhắc trong phiên đang mở.
+- Tính năng tài khoản, chia sẻ, giám sát và lặp cần API 2.0.1. Nếu app báo máy chủ cũ, sổ vẫn dùng quyền truy cập trước khi nâng cấp.
 
 ## Nhạc, tệp và ảnh
 
@@ -50,7 +58,7 @@ Dockerfile đóng gói Flutter Web cùng backend để đăng nhập qua cùng t
 
 All in one tự kiểm tra phiên bản khi mở app. Bạn cũng có thể vào **Cài đặt → Kiểm tra cập nhật**. Android tải APK chính thức từ GitHub Releases, xác minh tệp và mở trình cài đặt để bạn bấm xác nhận. Lần đầu, Android có thể yêu cầu cấp quyền cài ứng dụng cho All in one. Bản web kiểm tra phiên bản đang triển khai và cho phép tải lại trang để cập nhật.
 
-Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v2.0.0 và tên APK tương ứng All-in-one-Android-2.0.0.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.
+Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v2.0.1 và tên APK tương ứng All-in-one-Android-2.0.1.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.
 
 
 Người đang dùng bản Android trước 1.5.0 cần tải và cài APK All in one một lần từ GitHub Releases để chuyển sang tên gói tải mới.

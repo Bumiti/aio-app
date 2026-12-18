@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'activity_view.dart';
 import 'aio_ui.dart';
 import 'tily_account.dart';
 import 'tily_theme.dart';
@@ -50,6 +51,21 @@ class _TiLyAdminState extends State<TiLyAdmin> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Quản trị tài khoản'),
+      bottom: !widget.session.user.personalLedger
+          ? null
+          : PreferredSize(
+              preferredSize: const Size.fromHeight(56),
+              child: TextButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ActivityView(widget.session.client),
+                  ),
+                ),
+                icon: const Icon(Icons.monitor_heart_outlined),
+                label: const Text('Hoạt động và log API'),
+              ),
+            ),
       actions: [
         IconButton(
           onPressed: _reload,
@@ -109,15 +125,16 @@ class _TiLyAdminState extends State<TiLyAdmin> {
                               tooltip: 'Quản lý ${user.username}',
                               onSelected: (action) =>
                                   action == 'edit' ? _edit(user) : _reset(user),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
+                              itemBuilder: (_) => [
+                                const PopupMenuItem(
                                   value: 'edit',
                                   child: Text('Sửa quyền và trạng thái'),
                                 ),
-                                PopupMenuItem(
-                                  value: 'reset',
-                                  child: Text('Đặt lại mật khẩu'),
-                                ),
+                                if (!user.emailVerified)
+                                  const PopupMenuItem(
+                                    value: 'reset',
+                                    child: Text('Đặt lại mật khẩu'),
+                                  ),
                               ],
                             ),
                     ),
@@ -219,11 +236,7 @@ class _UserDialogState extends State<_UserDialog> {
                     value: 'guest',
                     child: Text('Khách (Guest)'),
                   ),
-                  DropdownMenuItem(
-                    value: 'member',
-                    child: Text('Thành viên gia đình'),
-                  ),
-                  DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                  DropdownMenuItem(value: 'member', child: Text('Thành viên')),
                 ],
                 onChanged: _busy
                     ? null
@@ -233,7 +246,7 @@ class _UserDialogState extends State<_UserDialog> {
               Text(
                 _role == 'guest'
                     ? 'Khách chỉ dùng sổ và danh mục của tài khoản mình.'
-                    : 'Quyền này cho phép xem và chỉnh sửa sổ gia đình.',
+                    : 'Có sổ riêng và có thể mời người khác chia sẻ chi tiêu.',
               ),
               if (widget.user != null)
                 SwitchListTile(

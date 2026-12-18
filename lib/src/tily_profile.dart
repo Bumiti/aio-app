@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'aio_entrance.dart';
+import 'email_access.dart';
 import 'tily_account.dart';
 import 'tily_theme.dart';
 
@@ -97,19 +98,47 @@ class _TiLyProfileState extends State<TiLyProfile> {
                   validator: (value) =>
                       value!.trim().isEmpty ? 'Nhập tên hiển thị.' : null,
                 ),
-                TextFormField(
-                  controller: _email,
-                  readOnly: _saving,
-                  maxLength: 120,
-                  decoration: const InputDecoration(
-                    labelText: 'Email (không bắt buộc)',
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.mark_email_read_outlined),
+                  title: Text(
+                    widget.session.user.emailVerified
+                        ? 'Email đã xác minh · Thay đổi'
+                        : 'Xác minh email khôi phục',
                   ),
-                  keyboardType: TextInputType.emailAddress,
-                  validator: (value) =>
-                      value!.trim().isNotEmpty &&
-                          !RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(value.trim())
-                      ? 'Nhập địa chỉ email hợp lệ.'
-                      : null,
+                  subtitle: Text(
+                    _email.text.isEmpty ? 'Chưa thêm email' : _email.text,
+                  ),
+                  onTap: _saving
+                      ? null
+                      : () async {
+                          final email = await Navigator.push<String>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => EmailAccess(
+                                widget.session.client,
+                                'bind',
+                                email: _email.text,
+                              ),
+                            ),
+                          );
+                          if (mounted && email != null) {
+                            setState(() => _email.text = email);
+                            try {
+                              final user = await widget.session.client.me();
+                              if (mounted) widget.onSaved(user);
+                            } catch (_) {
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Email đã xác minh. Mở lại hồ sơ để cập nhật.',
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        },
                 ),
                 TextFormField(
                   controller: _bio,

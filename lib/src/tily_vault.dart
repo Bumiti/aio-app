@@ -27,6 +27,7 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
   );
 
   late final _key = 'tily.vault.${widget.session.user.id}';
+  String _query = '';
   final _password = TextEditingController();
   List<_Secret>? _entries;
   bool _busy = false;
@@ -73,6 +74,7 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
     }
     setState(() {
       _entries = null;
+      _query = '';
       _error = null;
     });
   }
@@ -251,13 +253,25 @@ class _TiLyVaultState extends State<TiLyVault> with WidgetsBindingObserver {
                   icon: const Icon(Icons.add),
                   label: const Text('Thêm mật khẩu'),
                 ),
+                const SizedBox(height: 12),
+                if (entries.isNotEmpty)
+                  TextField(
+                    decoration: const InputDecoration(
+                      labelText: 'Tìm tên miền hoặc tài khoản',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (v) =>
+                        setState(() => _query = v.toLowerCase().trim()),
+                  ),
                 if (entries.isEmpty)
                   const AioStateView(
                     'Kho chưa có mật khẩu',
                     icon: Icons.key_outlined,
                   ),
                 const SizedBox(height: 12),
-                for (final entry in entries)
+                for (final entry in entries.where(
+                  (e) => '${e.label} ${e.login}'.toLowerCase().contains(_query),
+                ))
                   Card(
                     margin: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
@@ -336,6 +350,21 @@ class _Secret {
   };
 }
 
+String? _domain(String value) {
+  final text = value.trim().toLowerCase();
+  final uri = Uri.tryParse(text.contains('://') ? text : 'https://$text');
+  if (uri == null ||
+      !['http', 'https'].contains(uri.scheme) ||
+      uri.userInfo.isNotEmpty ||
+      !uri.host.contains('.') ||
+      uri.host
+          .split('.')
+          .any((s) => s.isEmpty || !RegExp(r'^[a-z0-9-]+$').hasMatch(s))) {
+    return null;
+  }
+  return uri.host;
+}
+
 class _SecretEditor extends StatefulWidget {
   const _SecretEditor({this.entry});
   final _Secret? entry;
@@ -372,18 +401,23 @@ class _SecretEditorState extends State<_SecretEditor> {
             controller: _label,
             maxLength: 80,
             decoration: const InputDecoration(
-              labelText: 'Tên dịch vụ',
+              labelText: 'Tên miền',
+              hintText: 'example.com',
               counterText: '',
             ),
             validator: (value) =>
-                value!.trim().isEmpty ? 'Nhập tên dịch vụ.' : null,
+                _domain(value!) == null && widget.entry?.label != value
+                ? 'Nhập tên miền, ví dụ example.com.'
+                : null,
           ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _login,
+            validator: (value) =>
+                value!.trim().isEmpty ? 'Nhập tên tài khoản.' : null,
             maxLength: 160,
             decoration: const InputDecoration(
-              labelText: 'Tên đăng nhập',
+              labelText: 'Tài khoản',
               counterText: '',
             ),
           ),
@@ -424,7 +458,7 @@ class _SecretEditorState extends State<_SecretEditor> {
               context,
               _Secret(
                 widget.entry?.id ?? const Uuid().v4(),
-                _label.text.trim(),
+                _domain(_label.text) ?? _label.text.trim(),
                 _login.text.trim(),
                 _secret.text,
               ),

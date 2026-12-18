@@ -159,6 +159,13 @@ enum ExpenseBook {
   final String label;
 }
 
+const repeatLabels = {
+  'none': 'Không lặp',
+  'daily': 'Hằng ngày',
+  'weekly': 'Hằng tuần',
+  'monthly': 'Hằng tháng',
+};
+
 class Expense {
   const Expense({
     this.id,
@@ -171,6 +178,7 @@ class Expense {
     this.book = ExpenseBook.bumiti,
     this.shared = false,
     this.note = '',
+    this.recurrence = 'none',
     this.isSample = false,
   });
 
@@ -183,7 +191,7 @@ class Expense {
   final ExpenseCategory category;
   final ExpenseBook book;
   final bool shared;
-  final String note;
+  final String note, recurrence;
   final bool isSample;
 
   factory Expense.fromRow(Map<String, Object?> row) => Expense(

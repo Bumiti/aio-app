@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'aio_entrance.dart';
 import 'cloud_expense_store.dart';
+import 'email_access.dart';
 import 'tily_account.dart';
 import 'tily_theme.dart';
 
@@ -36,6 +37,25 @@ class _TiLySignInState extends State<TiLySignIn> {
     _username.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  Future<void> _emailFlow(String purpose) async {
+    try {
+      final client = TiLyAccountClient(
+        url: widget.web ? null : CloudConnection.validateUrl(_url),
+      );
+      final name = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (_) => EmailAccess(client, purpose)),
+      );
+      if (mounted && name != null) {
+        _password.clear();
+        if (name.isNotEmpty) _username.text = name;
+        setState(() => _error = null);
+      }
+    } on FormatException catch (e) {
+      setState(() => _error = e.message);
+    }
   }
 
   Future<void> _signIn() async {
@@ -250,6 +270,19 @@ class _TiLySignInState extends State<TiLySignIn> {
               ),
             ),
           ),
+        ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton(
+              onPressed: _busy ? null : () => _emailFlow('register'),
+              child: const Text('Đăng ký'),
+            ),
+            TextButton(
+              onPressed: _busy ? null : () => _emailFlow('reset'),
+              child: const Text('Quên mật khẩu?'),
+            ),
+          ],
         ),
         if (!widget.web) ...[
           const SizedBox(height: 8),

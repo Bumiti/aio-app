@@ -1,7 +1,15 @@
 import 'package:path/path.dart' as paths;
 
 Uri? musicLink(String text) {
-  final uri = Uri.tryParse(text.trim());
+  final value = text.trim();
+  final uri = Uri.tryParse(
+    RegExp(
+          r'^(?:(?:www|music|m)\.)?youtube\.com/|^youtu\.be/',
+          caseSensitive: false,
+        ).hasMatch(value)
+        ? 'https://$value'
+        : value,
+  );
   return uri != null &&
           uri.scheme == 'https' &&
           uri.host.isNotEmpty &&
@@ -21,7 +29,7 @@ bool isYouTubeLink(Uri uri) => const {
 
 String? youTubeVideoId(Uri uri) {
   if (!isYouTubeLink(uri)) return null;
-  final segments = uri.pathSegments;
+  final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
   final id = switch (segments) {
     [final value] when uri.host == 'youtu.be' => value,
     ['watch'] => uri.queryParameters['v'],

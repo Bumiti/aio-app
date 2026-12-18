@@ -103,6 +103,12 @@ class _TiLyMusicState extends State<TiLyMusic> {
     setState(() => _busy = true);
     try {
       await action();
+    } on TimeoutException {
+      _message('Tải nhạc quá lâu. Kiểm tra kết nối và thử lại.');
+    } on http.ClientException {
+      _message(
+        'Không thể tải từ nguồn này. Kiểm tra mạng hoặc quyền tải của trình duyệt.',
+      );
     } on FormatException catch (error) {
       _message(error.message);
     } catch (_) {
@@ -115,7 +121,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
   Future<void> _download(Uri url, String id) async {
     final client = http.Client();
     try {
-      final request = http.Request('GET', url)..followRedirects = false;
+      final request = http.Request('GET', url)..maxRedirects = 3;
       final response = await client
           .send(request)
           .timeout(const Duration(seconds: 25));
@@ -161,10 +167,26 @@ class _TiLyMusicState extends State<TiLyMusic> {
     );
     if (!mounted || url == null) return;
     await _perform(() async {
-      if (!musicFilesAvailable) {
-        throw const FormatException('Mở app trên điện thoại để lưu MP3.');
-      }
       final videoId = youTubeVideoId(url);
+      if (!musicFilesAvailable) {
+        if (videoId == null) {
+          await _download(url, _fileName(directMusicTitle(url), 'Bài hát'));
+        } else {
+          final info = await _youTubeInfo(
+            MusicTrack(videoId, 'YouTube', url, null),
+          );
+          await widget.session.client.downloadYouTubeMp3(
+            videoId,
+            (stream) => storeMp3(
+              widget.session.user.id,
+              _fileName(info?.title ?? videoId, 'Bài hát'),
+              stream,
+            ),
+          );
+        }
+        _message('Đã gửi tệp MP3 tới trình duyệt. Kiểm tra mục Tải về.');
+        return;
+      }
       final existing = _tracks
           .where(
             (item) =>
@@ -659,7 +681,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
                           detail: current == null
                               ? (musicFilesAvailable
                                     ? 'Dán link YouTube hoặc nhập tệp MP3.'
-                                    : 'Dán link YouTube để thêm bài hát.')
+                                    : 'Tệp được lưu trong mục Tải về của trình duyệt.')
                               : null,
                         ),
                       ),
@@ -792,7 +814,7 @@ class _LinkDialogState extends State<_LinkDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: const Text('Thêm liên kết nhạc'),
+    title: const Text('Tải MP3'),
     content: Form(
       key: _form,
       child: TextFormField(
@@ -803,6 +825,8 @@ class _LinkDialogState extends State<_LinkDialog> {
         decoration: const InputDecoration(
           labelText: 'Link YouTube hoặc MP3',
           hintText: 'https://...',
+          helperText: 'Dùng nguồn được phép tải. Video tối đa 20 phút, 40 MB.',
+          helperMaxLines: 5,
         ),
         onFieldSubmitted: (_) => _submit(),
         validator: (value) {
@@ -820,8 +844,8 @@ class _LinkDialogState extends State<_LinkDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Hủy'),
       ),
-      TextButton(onPressed: _paste, child: const Text('Dán và thêm')),
-      FilledButton(onPressed: _submit, child: const Text('Thêm')),
+      TextButton(onPressed: _paste, child: const Text('Dán và tải')),
+      FilledButton(onPressed: _submit, child: const Text('Tải')),
     ],
   );
 }

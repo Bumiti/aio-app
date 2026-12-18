@@ -117,6 +117,7 @@ class CloudExpenseStore implements ExpenseStore {
             book: ExpenseBook.values.byName(row['book'] as String),
             shared: row['shared'] as bool,
             note: row['note'] as String,
+            recurrence: row['recurrence'] as String? ?? 'none',
           ),
         )
         .toList();
@@ -135,6 +136,7 @@ class CloudExpenseStore implements ExpenseStore {
       'book': expense.book.name,
       'shared': expense.shared,
       'note': expense.note,
+      'recurrence': expense.recurrence,
     });
   }
 

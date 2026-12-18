@@ -116,7 +116,10 @@ class _ExpenseHomeState extends State<ExpenseHome> {
   late _Page _page;
   ExpenseScope _view = ExpenseScope.all;
   ExpenseBook? _book;
-  bool get _personalBook => widget.account?.user.isGuest == true;
+  bool _weekly = false;
+  bool get _personalBook =>
+      widget.account?.user.personalLedger == true ||
+      widget.account?.user.isGuest == true;
   bool _mutating = false;
 
   @override
@@ -171,6 +174,8 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             initialDate: _page == _Page.calendar ? _day : null,
             initialBook: _book ?? ExpenseBook.bumiti,
             personalBook: _personalBook,
+            canShare: _personalBook && widget.account?.user.isGuest == false,
+            cloud: widget.account?.user.personalLedger == true,
             categories: _categories,
             onSave: (entry) async {
               await store.save(entry);
@@ -399,7 +404,21 @@ class _ExpenseHomeState extends State<ExpenseHome> {
             ExpenseCalendar(
               month: _month,
               selected: _day,
-              totals: matches.totals,
+              weekly: _weekly,
+              onWeekly: (v) => setState(() => _weekly = v),
+              totals: {
+                ...matches.totals,
+                if (_weekly)
+                  for (final offset in [-1, 1])
+                    ..._ledger
+                        .select(
+                          DateTime(_month.year, _month.month + offset),
+                          book: _book,
+                          scope: _view,
+                          filter: _criteria,
+                        )
+                        .totals,
+              },
               onSelect: (date) => setState(() => _setDay(date)),
               onMonth: _stepMonth,
               onToday: () => setState(() => _setDay(DateTime.now())),
@@ -411,7 +430,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
               results: matches,
               filtered: filtered,
               showShared:
-                  !_personalBook &&
+                  widget.account?.user.isGuest != true &&
                   _view == ExpenseScope.all &&
                   (widget.preferences?.showSharedTotal ?? true),
               onPrevious: _month.year == 2000 && _month.month == 1
@@ -449,7 +468,7 @@ class _ExpenseHomeState extends State<ExpenseHome> {
           if (calendar)
             Text('$dayCount khoản · ${vnd(matches.totals[_day] ?? 0)}'),
           const SizedBox(height: 8),
-          if (!_personalBook)
+          if (widget.account?.user.isGuest != true)
             Wrap(
               spacing: 8,
               children: [
@@ -769,6 +788,8 @@ class _ExpenseTile extends StatelessWidget {
                             textAlign: wide ? TextAlign.end : TextAlign.start,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
+                          if (expense.recurrence != 'none')
+                            Text('↻ ${repeatLabels[expense.recurrence]}'),
                           if (expense.shared)
                             Text(
                               'Chi chung',

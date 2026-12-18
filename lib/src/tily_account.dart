@@ -13,6 +13,8 @@ class TiLyUser {
     this.active, {
     this.displayName = '',
     this.email = '',
+    this.emailVerified = false,
+    this.personalLedger = true,
     this.bio = '',
   });
 
@@ -23,6 +25,9 @@ class TiLyUser {
     data['active'] as bool,
     displayName: data['displayName'] as String? ?? '',
     email: data['email'] as String? ?? '',
+    emailVerified: data['emailVerified'] == true,
+    personalLedger:
+        data['personalLedger'] as bool? ?? data.containsKey('emailVerified'),
     bio: data['bio'] as String? ?? '',
   );
 
@@ -32,6 +37,7 @@ class TiLyUser {
   final bool active;
   final String displayName;
   final String email;
+  final bool emailVerified, personalLedger;
   final String bio;
   String get name => displayName.isEmpty ? username : displayName;
   bool get isAdmin => role == 'admin';
@@ -39,7 +45,7 @@ class TiLyUser {
   String get roleLabel => switch (role) {
     'admin' => 'Quản trị viên',
     'guest' => 'Khách (Guest)',
-    _ => 'Thành viên gia đình',
+    _ => 'Thành viên',
   };
 
   Map<String, dynamic> toJson() => {
@@ -49,6 +55,8 @@ class TiLyUser {
     'active': active,
     'displayName': displayName,
     'email': email,
+    'emailVerified': emailVerified,
+    'personalLedger': personalLedger,
     'bio': bio,
   };
 }
@@ -114,6 +122,46 @@ class TiLyAccountClient {
       client.close();
     }
   }
+
+  Future<void> emailAccess(String step, Map<String, dynamic> values) async {
+    await _send('POST', 'email/$step', values);
+  }
+
+  Future<List<dynamic>> circles() async =>
+      (await _send('GET', 'circles')) as List;
+  Future<void> invite(Map<String, dynamic> data, [String? id]) async {
+    await _send('POST', id == null ? 'circles' : 'circles?circle=$id', data);
+  }
+
+  Future<void> share(
+    String id, {
+    bool expenses = false,
+    bool notes = false,
+    bool all = false,
+  }) async {
+    await _send('PUT', 'circles/$id', {
+      'expenses': expenses,
+      'notes': notes,
+      'all': all,
+    });
+  }
+
+  Future<void> leave(String id, [String? member]) async {
+    await _send(
+      'DELETE',
+      'circles/$id${member == null ? '' : '?member=$member'}',
+    );
+  }
+
+  Future<List<dynamic>> sharedExpenses(
+    String id,
+    DateTime month,
+  ) async => (await _send(
+    'GET',
+    'circles/$id/expenses?month=${month.toIso8601String().substring(0, 10)}',
+  )) as List;
+  Future<Map<String, dynamic>> activity() async =>
+      await _send('GET', 'admin/activity') as Map<String, dynamic>;
 
   Future<TiLySession> login(
     String username,
@@ -185,7 +233,24 @@ class TiLyAccountClient {
           .timeout(const Duration(seconds: 95));
       if (response.statusCode == 401) onExpired?.call();
       if (response.statusCode != 200) {
+        String? reason;
+        if (response.statusCode == 422) {
+          try {
+            reason =
+                jsonDecode(await response.stream.bytesToString())['reason']
+                    as String?;
+          } catch (_) {}
+        }
         throw FormatException(switch (response.statusCode) {
+          401 => 'Phiên đã hết. Hãy đăng nhập lại.',
+          422 => switch (reason) {
+            'restricted' =>
+              'YouTube từ chối tải. Chọn video cho phép tải hoặc nhập tệp MP3.',
+            'converter' => 'Máy chủ chưa chuyển đổi được MP3. Kiểm tra FFmpeg.',
+            'timeout' => 'Kết nối YouTube quá lâu. Thử lại sau.',
+            'limit' => 'Tệp nguồn vượt giới hạn 40 MB.',
+            _ => 'Video không khả dụng hoặc vượt giới hạn 20 phút, 40 MB. Thử nguồn khác.',
+          },
           429 => 'Máy chủ đang tải bài khác. Thử lại sau.',
           503 => 'Máy chủ chưa bật tải MP3 từ YouTube.',
           504 => 'YouTube phản hồi quá lâu. Thử lại sau.',

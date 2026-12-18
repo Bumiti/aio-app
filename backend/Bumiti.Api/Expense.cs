@@ -14,7 +14,7 @@ internal record CategoryLabel(string Key, string Label, string Color, bool Archi
 
 internal record Expense(
     Guid Id, DateOnly Date, string Title, long AmountVnd, string Category,
-    string Book, bool Shared, string Note)
+    string Book, bool Shared, string Note, string Recurrence = "none")
 {
     private static readonly HashSet<string> Categories =
     [
@@ -31,7 +31,7 @@ internal record Expense(
 
     public Expense Clean()
     {
-        if (Id == Guid.Empty || Date.Year is < 2000 or > 2100 ||
+        if (Recurrence is not ("none" or "daily" or "weekly" or "monthly") || Id == Guid.Empty || Date.Year is < 2000 or > 2100 ||
             string.IsNullOrWhiteSpace(Title) || Title.Trim().Length > 120 ||
             AmountVnd is < 1 or > 9_999_999_999 ||
             !ValidCategory(Category) || Book is not ("bumiti" or "baby") ||

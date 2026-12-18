@@ -17,6 +17,12 @@ internal static class AccountEndpoints
 
     public static void Map(WebApplication app, AccountStore store, ExpenseDatabase expenses)
     {
+        async Task<Account?> Auth(HttpRequest request, CancellationToken ct)
+        {
+            var user = await store.Authenticate(Token(request), ct);
+            if (user != null) request.HttpContext.Items[typeof(Account)] = user;
+            return user;
+        }
         var account = app.MapGroup("/api/account");
         account.AddEndpointFilter(async (context, next) =>
         {
@@ -32,6 +38,7 @@ internal static class AccountEndpoints
             var login = await store.Login(username!, input.Password, ct);
             if (login is null) return Results.Unauthorized();
             var (user, token) = login.Value;
+            context.Items[typeof(Account)] = user;
             if (IsWeb(context.Request))
             {
                 var options = Cookie();
@@ -43,11 +50,11 @@ internal static class AccountEndpoints
         }).RequireRateLimiting("account-login");
 
         account.MapGet("/me", async (HttpRequest request, CancellationToken ct) =>
-            await store.Authenticate(Token(request), ct) is { } user ? Results.Ok(user) : Results.Unauthorized());
+            await Auth(request, ct) is { } user ? Results.Ok(user) : Results.Unauthorized());
 
         account.MapPut("/me", async (HttpRequest request, ProfileChange input, CancellationToken ct) =>
         {
-            var user = await store.Authenticate(Token(request), ct);
+            var user = await Auth(request, ct);
             if (user is null) return Results.Unauthorized();
             try
             {
@@ -59,7 +66,7 @@ internal static class AccountEndpoints
 
         account.MapPost("/verify", async (HttpRequest request, PasswordChange input, CancellationToken ct) =>
         {
-            var user = await store.Authenticate(Token(request), ct);
+            var user = await Auth(request, ct);
             if (user is null) return Results.Unauthorized();
             return AccountStore.ValidPassword(input.Password) &&
                 await store.VerifyPassword(user.Id, input.Password, ct)
@@ -69,7 +76,7 @@ internal static class AccountEndpoints
         account.MapGet("/youtube/{id}", async (
             string id, HttpRequest request, YouTubeMetadata youtube, CancellationToken ct) =>
         {
-            if (await store.Authenticate(Token(request), ct) is null) return Results.Unauthorized();
+            if (await Auth(request, ct) is null) return Results.Unauthorized();
             if (!YouTubeMetadata.ValidId(id)) return Results.BadRequest();
             try
             {
@@ -84,7 +91,7 @@ internal static class AccountEndpoints
         account.MapGet("/youtube/{id}/mp3", async (
             string id, HttpContext context, YouTubeAudio audio, CancellationToken ct) =>
         {
-            if (await store.Authenticate(Token(context.Request), ct) is null)
+            if (await Auth(context.Request, ct) is null)
                 return Results.Unauthorized();
             if (!YouTubeMetadata.ValidId(id)) return Results.BadRequest();
             return await audio.Download(id, context, ct);
@@ -100,7 +107,7 @@ internal static class AccountEndpoints
             return await next(context);
         });
         categories.MapGet("", async (HttpContext context, CancellationToken ct) =>
-            Results.Ok(await expenses.Categories(Current(context).GuestId, ct)));
+            Results.Ok(await expenses.Categories(Current(context).Id, ct)));
         categories.MapPut("/{key}", async (HttpContext context, string key, CategoryChange input, CancellationToken ct) =>
         {
             var label = input.Label?.Trim();
@@ -109,7 +116,7 @@ internal static class AccountEndpoints
                 !CategoryLabel.ValidIcon(input.Icon))
                 return Results.BadRequest();
             var category = new CategoryLabel(key, label, color.ToUpperInvariant(), input.Archived, input.Icon);
-            return Results.Ok(await expenses.SaveCategory(Current(context).GuestId, category, ct));
+            return Results.Ok(await expenses.SaveCategory(Current(context).Id, category, ct));
         });
 
         account.MapDelete("/session", async (HttpContext context, CancellationToken ct) =>
@@ -121,7 +128,7 @@ internal static class AccountEndpoints
 
         account.MapPut("/password", async (HttpContext context, OwnPasswordChange input, CancellationToken ct) =>
         {
-            var user = await store.Authenticate(Token(context.Request), ct);
+            var user = await Auth(context.Request, ct);
             if (user is null) return Results.Unauthorized();
             if (!AccountStore.ValidPassword(input.Password) || !AccountStore.ValidPassword(input.CurrentPassword))
                 return Results.BadRequest();
@@ -145,7 +152,7 @@ internal static class AccountEndpoints
         admin.MapPost("", async (NewAccount input, CancellationToken ct) =>
         {
             var username = input.Username?.Trim();
-            if (!AccountStore.ValidUsername(username) || !AccountStore.ValidPassword(input.Password) || !AccountStore.ValidRole(input.Role))
+            if (AccountStore.Reserved(username) || !AccountStore.ValidUsername(username) || !AccountStore.ValidPassword(input.Password) || !AccountStore.ValidRole(input.Role))
                 return Results.BadRequest();
             return await store.Create(input with { Username = username! }, ct) ? Results.NoContent() : Results.Conflict();
         });

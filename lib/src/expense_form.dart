@@ -14,6 +14,8 @@ class ExpenseForm extends StatefulWidget {
     this.initialDate,
     this.initialBook = ExpenseBook.bumiti,
     this.personalBook = false,
+    this.canShare = false,
+    this.cloud = false,
     this.categories = ExpenseCategory.values,
     required this.onSave,
   });
@@ -21,7 +23,7 @@ class ExpenseForm extends StatefulWidget {
   final Expense? expense;
   final DateTime? initialDate;
   final ExpenseBook initialBook;
-  final bool personalBook;
+  final bool personalBook, canShare, cloud;
   final List<ExpenseCategory> categories;
   final Future<void> Function(Expense) onSave;
 
@@ -30,14 +32,14 @@ class ExpenseForm extends StatefulWidget {
 }
 
 class _ExpenseFormState extends State<ExpenseForm> {
-  final _form = GlobalKey<FormState>();
+  var _form = GlobalKey<FormState>();
   late final TextEditingController _amount;
   late final TextEditingController _title;
   late final TextEditingController _note;
   late DateTime _date;
   late bool _shared;
   late ExpenseBook _book;
-  final _requestId = const Uuid().v4();
+  var _requestId = const Uuid().v4();
   ExpenseCategory? _category;
   bool _saving = false;
   bool _confirming = false;
@@ -47,11 +49,14 @@ class _ExpenseFormState extends State<ExpenseForm> {
   final _titleFocus = FocusNode();
   final _categoryFocus = FocusNode();
   final _categoryAnchor = GlobalKey();
-  late final DateTime _initialDate;
+  late DateTime _initialDate;
+  DateTime? _saved;
+  late String _repeat = widget.expense?.recurrence ?? 'none';
 
   bool get _changed {
     final original = widget.expense;
-    return _amount.text !=
+    return _repeat != (original?.recurrence ?? 'none') ||
+        _amount.text !=
             (original == null ? '' : asThousands(original.amountVnd)) ||
         _title.text != (original?.title ?? '') ||
         _note.text != (original?.note ?? '') ||
@@ -63,6 +68,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
 
   Future<void> _leave() async {
     if (_saving || _confirming || !mounted) return;
+    if (!_changed) {
+      Navigator.pop(context, _saved);
+      return;
+    }
     _confirming = true;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
@@ -86,7 +95,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
           ],
         ),
       );
-      if (discard == true && mounted) Navigator.pop(context);
+      if (discard == true && mounted) Navigator.pop(context, _saved);
     } finally {
       _confirming = false;
     }
@@ -143,7 +152,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool again = false}) async {
     if (_saving || _confirming) return;
     if (!_submitted) setState(() => _submitted = true);
     if (!_form.currentState!.validate()) {
@@ -177,12 +186,37 @@ class _ExpenseFormState extends State<ExpenseForm> {
         amountVnd: parseThousands(_amount.text)!,
         category: _category!,
         book: widget.personalBook ? ExpenseBook.bumiti : _book,
-        shared: !widget.personalBook && _shared,
+        shared: (!widget.personalBook || widget.canShare) && _shared,
+        recurrence: _repeat,
         note: _note.text.trim(),
         isSample: widget.expense?.isSample ?? false,
       );
       await widget.onSave(expense);
-      if (mounted) Navigator.of(context).pop(expense.date);
+      if (!mounted) return;
+      if (!again) {
+        Navigator.of(context).pop(expense.date);
+        return;
+      }
+      _amount.clear();
+      _title.clear();
+      _note.clear();
+      setState(() {
+        _form = GlobalKey<FormState>();
+        _requestId = const Uuid().v4();
+        _saved = _initialDate = _date;
+        _shared = false;
+        _submitted = false;
+        _category = null;
+        _repeat = 'none';
+        _saving = false;
+        _book = widget.initialBook;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _amountFocus.requestFocus();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã lưu. Nhập khoản tiếp theo nhé.')),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -204,7 +238,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
     ];
     final changed = _changed;
     return PopScope<DateTime>(
-      canPop: !_saving && !changed,
+      canPop: !_saving && !changed && _saved == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _leave();
       },
@@ -286,6 +320,13 @@ class _ExpenseFormState extends State<ExpenseForm> {
             : const Icon(Icons.check_rounded),
         label: Text(_saving ? 'Đang lưu…' : 'Lưu khoản chi'),
       ),
+      if (widget.expense == null &&
+          MediaQuery.viewInsetsOf(context).bottom == 0)
+        TextButton.icon(
+          onPressed: _saving ? null : () => _save(again: true),
+          icon: const Icon(Icons.add),
+          label: const Text('Lưu và thêm tiếp'),
+        ),
     ],
   );
 
@@ -355,6 +396,23 @@ class _ExpenseFormState extends State<ExpenseForm> {
       icon: const Icon(Icons.calendar_today_outlined),
       label: Text('${weekdayLabel(_date)}, ${dateLabel(_date)}'),
     ),
+    if (widget.cloud) ...[
+      const SizedBox(height: 16),
+      DropdownButtonFormField<String>(
+        initialValue: _repeat,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Lặp lại'),
+        items: [
+          for (final option in repeatLabels.entries)
+            DropdownMenuItem(value: option.key, child: Text(option.value)),
+        ],
+        onChanged: _saving ? null : (v) => setState(() => _repeat = v!),
+      ),
+      if (_repeat != 'none')
+        const Text(
+          'Tính từ ngày đã chọn, kể cả các kỳ đã qua. Sửa khoản gốc để dừng lặp.',
+        ),
+    ],
     if (!widget.personalBook) ...[
       const SizedBox(height: 16),
       DropdownButtonFormField<ExpenseBook>(
@@ -367,6 +425,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
         ],
         onChanged: _saving ? null : (book) => setState(() => _book = book!),
       ),
+    ],
+    if (!widget.personalBook || widget.canShare) ...[
       const SizedBox(height: 8),
       SwitchListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -374,7 +434,11 @@ class _ExpenseFormState extends State<ExpenseForm> {
           'Chi chung',
           style: TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: const Text('Khoản chi chung của hai người'),
+        subtitle: Text(
+          widget.canShare
+              ? 'Hiện trong các liên kết đã bật chia sẻ chi tiêu.'
+              : 'Khoản chi chung của hai người',
+        ),
         value: _shared,
         onChanged: _saving
             ? null

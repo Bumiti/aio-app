@@ -37,7 +37,7 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
                 "--no-js-runtimes", "--js-runtimes", "node",
                 "--socket-timeout", "12", "--retries", "1", "--fragment-retries", "1",
                 "--match-filter", "!is_live & duration <= 1200",
-                "--max-filesize", "40M", "--format", "bestaudio",
+                "--max-filesize", "40M", "--format", "bestaudio/best",
                 "--extract-audio", "--audio-format", "mp3", "--audio-quality", "128K",
                 "--output", stem + ".%(ext)s"
             ];
@@ -51,9 +51,8 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
             process.StartInfo.ArgumentList.Add("--");
             process.StartInfo.ArgumentList.Add("https://www.youtube.com/watch?v=" + id);
             if (!process.Start()) return Results.StatusCode(503);
-            var drain = Task.WhenAll(
-                process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, ct),
-                process.StandardError.BaseStream.CopyToAsync(Stream.Null, ct));
+            var stdout = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, ct);
+            var reason = Classify(process.StandardError, ct);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
             deadline.CancelAfter(TimeSpan.FromSeconds(80));
             try
@@ -67,11 +66,12 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
                 if (ct.IsCancellationRequested) throw;
                 return Results.StatusCode(504);
             }
-            await drain;
+            await stdout;
+            var failure = await reason;
 
             var output = new FileInfo(stem + ".mp3");
             if (process.ExitCode != 0 || !output.Exists || output.Length is <= 0 or > MaxBytes)
-                return Results.UnprocessableEntity();
+                return Results.Json(new { reason = failure }, statusCode: 422);
             var folder = workspace.FullName;
             var stream = output.OpenRead();
             context.Response.OnCompleted(() =>
@@ -91,6 +91,22 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
             if (workspace is not null) RemoveWorkspace(workspace.FullName);
             _capacity.Release();
         }
+    }
+
+    // Never send provider URLs, disk paths or raw diagnostics to clients.
+    private static async Task<string> Classify(StreamReader reader, CancellationToken ct)
+    {
+        var reason = "unavailable";
+        while (await reader.ReadLineAsync(ct) is string line)
+        {
+            var message = line.ToLowerInvariant();
+            if (message.Contains("sign in") || message.Contains("403") || message.Contains("private video"))
+                reason = "restricted";
+            else if (message.Contains("ffmpeg") || message.Contains("ffprobe")) reason = "converter";
+            else if (message.Contains("timed out")) reason = "timeout";
+            else if (message.Contains("filesize") || message.Contains("larger than")) reason = "limit";
+        }
+        return reason;
     }
 
     private static void RemoveWorkspace(string folder)
