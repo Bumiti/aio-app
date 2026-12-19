@@ -5,6 +5,8 @@ import 'dart:io';
 void main() {
   const screens = {
     'home': 'Trang chủ',
+    'shortcuts': 'Sắp xếp tiện ích',
+    'link-menu': 'Thêm liên kết',
     'login': 'Đăng nhập',
     'expenses': 'Chi tiêu',
     'filter': 'Tìm và lọc',

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'aio_entrance.dart';
+import 'app_preferences.dart';
 import 'cloud_expense_store.dart';
 import 'email_access.dart';
 import 'tily_account.dart';
@@ -23,7 +24,7 @@ class TiLySignIn extends StatefulWidget {
 }
 
 class _TiLySignInState extends State<TiLySignIn> {
-  late String _url = widget.initialUrl ?? '';
+  String get _url => widget.initialUrl ?? AppPreferences.defaultServer;
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _form = GlobalKey<FormState>();
@@ -90,19 +91,6 @@ class _TiLySignInState extends State<TiLySignIn> {
       }
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _configureServer(BuildContext context) async {
-    final result = await showDialog<String>(
-      context: context,
-      builder: (_) => _ServerDialog(initialUrl: _url),
-    );
-    if (mounted && result != null) {
-      setState(() {
-        _url = result;
-        _error = null;
-      });
     }
   }
 
@@ -284,16 +272,6 @@ class _TiLySignInState extends State<TiLySignIn> {
             ),
           ],
         ),
-        if (!widget.web) ...[
-          const SizedBox(height: 8),
-          Center(
-            child: TextButton.icon(
-              onPressed: _busy ? null : () => _configureServer(context),
-              icon: const Icon(Icons.dns_outlined, size: 18),
-              label: const Text('Cài đặt máy chủ'),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -343,71 +321,4 @@ class _LoginMark extends StatelessWidget {
       ],
     );
   }
-}
-
-class _ServerDialog extends StatefulWidget {
-  const _ServerDialog({required this.initialUrl});
-
-  final String initialUrl;
-
-  @override
-  State<_ServerDialog> createState() => _ServerDialogState();
-}
-
-class _ServerDialogState extends State<_ServerDialog> {
-  final _form = GlobalKey<FormState>();
-  late final _address = TextEditingController(text: widget.initialUrl);
-
-  @override
-  void dispose() {
-    _address.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (_form.currentState!.validate()) {
-      Navigator.pop(context, _address.text.trim());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    insetPadding: const EdgeInsets.all(12),
-    constraints: const BoxConstraints(maxWidth: 440),
-    scrollable: true,
-    title: const Text('Cài đặt máy chủ'),
-    content: AioEntrance(
-      child: Form(
-        key: _form,
-        child: TextFormField(
-          controller: _address,
-          autocorrect: false,
-          enableSuggestions: false,
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.done,
-          onFieldSubmitted: (_) => _save(),
-          decoration: const InputDecoration(
-            labelText: 'Địa chỉ máy chủ',
-            hintText: 'https://…',
-            errorMaxLines: 4,
-          ),
-          validator: (value) {
-            try {
-              CloudConnection.validateUrl(value ?? '');
-              return null;
-            } on FormatException catch (error) {
-              return error.message;
-            }
-          },
-        ),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Hủy'),
-      ),
-      FilledButton(onPressed: _save, child: const Text('Áp dụng')),
-    ],
-  );
 }

@@ -2,7 +2,7 @@
 
 App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch tuần và tháng, liên kết người yêu hoặc nhóm bạn, đồng hồ và thời tiết. Mỗi người tự chọn khoản muốn chia sẻ.
 
-[Tải APK Android 2.0.4](https://github.com/Bumiti/aio-app/releases/download/v2.0.4/All-in-one-Android-2.0.4.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md) · [Backlog trước khi mở công khai](BACKLOG.md)
+[Tải APK Android 2.0.5](https://github.com/Bumiti/aio-app/releases/download/v2.0.5/All-in-one-Android-2.0.5.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md) · [Backlog trước khi mở công khai](BACKLOG.md)
 
 - Khi thêm khoản chi, nhập **25** để lưu **25.000 ₫**, hoặc **25,5** để lưu **25.500 ₫**. App lưu số tiền theo đồng Việt Nam. Cờ **Chi chung** đánh dấu khoản chung và tổng tháng vẫn tính cả khoản.
 - Ngày mặc định là hôm nay. Thứ và tháng được tính tự động từ ngày.
@@ -11,14 +11,20 @@ App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch t
 - Bản Android/iOS có kho mật khẩu trên thiết bị, tải MP3 từ URL trực tiếp, nhập MP3 và phát tệp đã lưu. Video YouTube được hỗ trợ có thể tải dưới dạng MP3 hoặc MP4 qua máy chủ. Bản web gửi tệp tới mục Tải về của trình duyệt.
 - Xem [khởi tạo tài khoản và quản trị All in one](TAI-KHOAN.md) và [cấu hình backend](CAU-HINH-DB.md).
 
-## Sử dụng bản 2.0.4
+## Home mới trong bản 2.0.5
 
-- Mở **Uống nước**, **Ghi chú** hoặc **Việc cần làm** từ Home để dùng riêng. Vào **Liên kết → Đôi mình → Mỗi ngày bên nhau** để dùng với người yêu.
+- Home hiển thị 9 tiện ích trong lưới 3×3 cố định. Nhấn **Sắp xếp** hoặc nhấn giữ một biểu tượng. Kéo tay nắm để đổi chỗ hoặc chạm vào dòng để thay tiện ích, rồi chọn **Lưu bố cục**. Mỗi tài khoản có bố cục riêng trên thiết bị. Mở **Tìm kiếm** để dùng các tiện ích còn lại.
+- Chạm **Thêm liên kết** cạnh chuông để quét QR, xem mã cá nhân, mời bằng tên hoặc quản lý liên kết. Vào **Cá nhân** để mở **Cài đặt** hoặc **Đăng xuất**.
+- App tự chọn máy chủ khi đăng nhập. Trên điện thoại, chỉ Admin có thể đổi địa chỉ tại **Cá nhân → Quản trị → Cài đặt máy chủ**.
+
+## Sử dụng bản 2.0.5
+
+- Mở **Uống nước**, **Ghi chú** hoặc **Việc cần làm** từ **Tìm kiếm** để dùng riêng. Vào **Liên kết → Đôi mình → Mỗi ngày bên nhau** để dùng với người yêu.
 - Trong **Uống nước**, chọn giờ nhắc và mục tiêu. Chỉ bật chia sẻ cho người bạn muốn cho xem tổng hôm nay và mục tiêu. Xem [hướng dẫn chi tiết](docs/couple-trips.md).
 
-- Mở **+** cạnh chuông hoặc **Quét QR** để kết nối. Trong **Liên kết**, mở không gian đôi để xem ngày kỷ niệm và lịch hẹn, hoặc tạo chuyến đi trong nhóm bạn để ghi chi phí và xuất Excel. **Thư tay** cho phép chọn giờ giao. Mở chuông để xem lời mời và thư chưa đọc.
+- Mở **Thêm liên kết → Quét QR** để kết nối. Trong **Liên kết**, mở không gian đôi để xem ngày kỷ niệm và lịch hẹn, hoặc tạo chuyến đi trong nhóm bạn để ghi chi phí và xuất Excel. **Thư tay** cho phép chọn giờ giao. Mở chuông để xem lời mời và thư chưa đọc.
 - Trong **Lịch**, dùng mũi tên dọc để chuyển tuần hoặc tháng, mũi tên ngang để chuyển khoảng thời gian. Chạm vào ngày âm để mở lịch âm.
-- Mở **Chi tiêu** để xem các khoản gần đây. Chạm nút đăng xuất cạnh Cài đặt và xác nhận để thoát. Xem [hướng dẫn dùng thử và cấu hình](docs/couple-trips.md).
+- Mở **Chi tiêu** để xem các khoản gần đây. Chọn **Cá nhân → Đăng xuất** và xác nhận để thoát. Xem [hướng dẫn dùng thử và cấu hình](docs/couple-trips.md).
 
 - Dùng **Đăng ký** để nhận mã xác minh. Với tài khoản cũ, mở **Cá nhân → Hồ sơ** để liên kết email trước khi cần đặt lại mật khẩu.
 - Mở **Liên kết** và mời theo tên đăng nhập. Chọn người yêu hoặc nhóm bạn. Sau khi người kia chấp nhận, mỗi bên tự bật chia sẻ. Mặc định chỉ các khoản đánh dấu **Chi chung** sẽ hiện khi bật. Kiểm tra kỹ trước khi bật chia sẻ cả khoản riêng hoặc ghi chú, kể cả các khoản cũ.
@@ -65,7 +71,7 @@ Dockerfile đóng gói Flutter Web cùng backend để đăng nhập qua cùng t
 
 All in one tự kiểm tra phiên bản khi mở app. Bạn cũng có thể vào **Cài đặt → Kiểm tra cập nhật**. Android tải APK chính thức từ GitHub Releases, xác minh tệp và mở trình cài đặt để bạn bấm xác nhận. Lần đầu, Android có thể yêu cầu cấp quyền cài ứng dụng cho All in one. Bản web kiểm tra phiên bản đang triển khai và cho phép tải lại trang để cập nhật.
 
-Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v2.0.4 và tên APK tương ứng All-in-one-Android-2.0.4.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.
+Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v2.0.5 và tên APK tương ứng All-in-one-Android-2.0.5.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.
 
 
 Người đang dùng bản Android trước 1.5.0 cần tải và cài APK All in one một lần từ GitHub Releases để chuyển sang tên gói tải mới.

@@ -2,7 +2,7 @@
 
 ## Dùng thử
 
-- Từ Home, nhấn **+** cạnh chuông để mời theo tên đăng nhập. **Quét QR** mở máy quét hoặc **Mã của tôi**. QR chỉ chứa tên đăng nhập. Kiểm tra tên trước khi gửi. Tài khoản khách không có liên kết.
+- Từ Home, nhấn **Thêm liên kết** cạnh chuông để mời theo tên đăng nhập, **Quét QR**, xem **Mã QR của tôi** hoặc quản lý liên kết. QR chỉ chứa tên đăng nhập. Kiểm tra tên trước khi gửi. Tài khoản khách không có liên kết.
 - Một người có thể có nhiều liên kết. Vào **Thông báo** để xem lời mời và thư chưa đọc khi mở trang. Hai bên vẫn có sổ riêng. Quyền xem chi tiêu riêng mặc định tắt và áp dụng theo từng liên kết.
 - **Liên kết → Hẹn hò và thư** có ngày kỷ niệm, số ngày bên nhau, lịch hẹn tuần và tiến độ. Hai người đều đánh dấu hoàn thành được.
 - **Liên kết → Chuyến đi và thư** cho phép tạo chuyến đi, ghi chú từng khoản, chọn người trả và những người dùng chung. Nhập 25 tương ứng 25.000 đồng. Tiền chia đều, số đồng lẻ phân lần lượt theo thứ tự danh sách. Người trả có thể trả hộ. Chỉ người tạo khoản mới được sửa hoặc xóa. Các khoản này độc lập với sổ cá nhân. Các thành viên được xem mọi khoản ghi trong chuyến đi của nhóm.

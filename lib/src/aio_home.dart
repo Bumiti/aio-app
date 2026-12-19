@@ -28,6 +28,8 @@ import 'tily_theme.dart';
 import 'tily_update_ui.dart';
 import 'tily_vault.dart';
 
+part 'home_shortcuts.dart';
+
 enum _Tool {
   expenses('Chi tiêu', Icons.receipt_long_outlined, Color(0xff17785b)),
   calendar('Lịch', Icons.calendar_month_outlined, Color(0xff345bb2)),
@@ -72,7 +74,10 @@ class AioHome extends StatefulWidget {
 class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _water.newDay();
+    if (state == AppLifecycleState.resumed) {
+      _water.newDay();
+      _feed.ensureLoaded();
+    }
   }
 
   late DayState _day;
@@ -152,6 +157,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _day = _newDay();
     _water = _newWater();
+    _loadOrder();
     _startFeed();
   }
 
@@ -163,6 +169,15 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(AioHome oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.account.user.id != widget.account.user.id ||
+        oldWidget.account.client.url != widget.account.client.url ||
+        oldWidget.preferences != widget.preferences) {
+      _loadOrder();
+      _tab = 0;
+      _query = '';
+      _hidden = false;
+      _searchText.clear();
+    }
     if (oldWidget.account.user.id != widget.account.user.id) {
       _day.dispose();
       _day = _newDay();
@@ -239,7 +254,10 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
     ),
     _Tool.notes => DailyPage(widget.account, DailyKind.notes),
     _Tool.tasks => DailyPage(widget.account, DailyKind.tasks),
-    _Tool.admin => TiLyAdmin(session: widget.account),
+    _Tool.admin => TiLyAdmin(
+      session: widget.account,
+      preferences: widget.preferences,
+    ),
   });
 
   void _settings() => _open(
@@ -270,6 +288,13 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
         child: ListView(
           padding: AioStyle.content,
           children: [
+            if (!widget.account.user.personalLedger)
+              const ListTile(
+                title: Text('Máy chủ cũ đang dùng sổ gia đình.'),
+                subtitle: Text(
+                  'Tách sổ, liên kết và lặp khoản chi cần máy chủ 2.0.1.',
+                ),
+              ),
             if (_failed)
               AioStateView(
                 'Chưa cập nhật được chi tiêu',
@@ -301,6 +326,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
     final theme = Theme.of(context);
     final user = widget.account.user;
     return Scaffold(
+      resizeToAvoidBottomInset: _tab != 0,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -376,12 +402,9 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
         ),
       ),
       bottomNavigationBar: NavigationBar(
+        height: MediaQuery.sizeOf(context).height < 500 ? 58 : null,
         selectedIndex: _tab,
         onDestinationSelected: (tab) {
-          if (tab == 3) {
-            _qr(scan: true);
-            return;
-          }
           setState(() {
             FocusManager.instance.primaryFocus?.unfocus();
             _searchText.clear();
@@ -389,26 +412,21 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
             _query = '';
           });
         },
-        destinations: [
-          const NavigationDestination(
+        destinations: const [
+          NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home_rounded),
             label: 'Home',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.search_rounded),
             label: 'Tìm kiếm',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
             label: 'Cá nhân',
           ),
-          if (_social)
-            const NavigationDestination(
-              icon: Icon(Icons.qr_code_scanner),
-              label: 'Quét QR',
-            ),
         ],
       ),
     );
@@ -439,263 +457,396 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
     if (mounted && yes == true) await widget.onSignOut();
   }
 
-  Widget _quickActions(ColorScheme colors) {
-    Widget action(
-      String label,
-      IconData glyph,
-      VoidCallback run, {
-      bool exit = false,
-    }) {
-      return SizedBox.square(
-        dimension: 48,
-        child: IconButton(
-          tooltip: label,
-          onPressed: run,
-          style: IconButton.styleFrom(
-            shape: const CircleBorder(),
-            backgroundColor: exit
-                ? colors.errorContainer.withValues(alpha: .52)
-                : colors.surfaceContainer,
-            foregroundColor: exit ? colors.onErrorContainer : colors.primary,
-          ),
-          icon: Icon(glyph, size: 22),
+  List<String> _order = const [];
+  int _orderVersion = 0;
+  String get _layoutOwner =>
+      '${widget.account.client.url ?? 'web'}.${widget.account.user.id}';
+  List<_Tool> get _shortcuts => _pinned(_tools, _order);
+
+  Future<void> _loadOrder() async {
+    final version = ++_orderVersion;
+    _order = const [];
+    try {
+      final saved = await widget.preferences.homeOrder(_layoutOwner);
+      if (mounted && version == _orderVersion) setState(() => _order = saved);
+    } catch (_) {
+      // The default grid is usable while local settings are unavailable.
+    }
+  }
+
+  Future<void> _arrange() async {
+    final owner = _layoutOwner;
+    final prefs = widget.preferences;
+    final result = await Navigator.push<List<_Tool>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _ShortcutEditor(
+          initial: _shortcuts,
+          available: _tools.where((t) => t != _Tool.admin).toList(),
+          save: (tools) =>
+              prefs.saveHomeOrder(owner, [for (final t in tools) t.name]),
+        ),
+      ),
+    );
+    if (mounted && owner == _layoutOwner && result != null) {
+      ++_orderVersion;
+      setState(() => _order = result.map((t) => t.name).toList());
+    }
+  }
+
+  Future<void> _linkMenu() async {
+    if (!_social) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          children: [
+            Text('Thêm liên kết', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            for (final action in const [
+              (
+                'invite',
+                'Mời bằng tên đăng nhập',
+                Icons.person_add_alt_1_outlined,
+              ),
+              ('scan', 'Quét QR', Icons.qr_code_scanner),
+              ('code', 'Mã QR của tôi', Icons.qr_code_rounded),
+              ('manage', 'Quản lý liên kết', Icons.people_outline),
+            ])
+              ListTile(
+                leading: AioIcon(action.$3),
+                title: Text(action.$2),
+                onTap: () => Navigator.pop(ctx, action.$1),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null || !_social) return;
+    if (choice == 'scan' || choice == 'code') {
+      await _qr(scan: choice == 'scan');
+    } else {
+      await _open(
+        Connections(
+          widget.account,
+          inviting: choice == 'invite',
+          reminders: _water,
         ),
       );
     }
+  }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget _greeting(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final user = widget.account.user;
+    Widget action(String label, IconData glyph, VoidCallback run) =>
+        SizedBox.square(
+          dimension: 48,
+          child: IconButton(
+            tooltip: label,
+            onPressed: run,
+            style: IconButton.styleFrom(
+              shape: const CircleBorder(),
+              backgroundColor: colors.surfaceContainer,
+              foregroundColor: colors.primary,
+            ),
+            icon: Icon(glyph, size: 22),
+          ),
+        );
+    return Row(
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_social)
-              action(
-                'Thêm liên kết',
-                Icons.person_add_alt_1_outlined,
-                () => _open(
-                  Connections(
-                    widget.account,
-                    inviting: true,
-                    reminders: _water,
+        IconButton(
+          tooltip: 'Mở hồ sơ',
+          padding: EdgeInsets.zero,
+          onPressed: () => setState(() => _tab = 2),
+          icon: CircleAvatar(
+            radius: 23,
+            backgroundColor: colors.primaryContainer,
+            foregroundColor: colors.onPrimaryContainer,
+            child: Text(
+              user.name.characters.first.toUpperCase(),
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Xin chào', style: theme.textTheme.bodySmall),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    user.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontSize: MediaQuery.sizeOf(context).width < 360
+                          ? 17
+                          : 21,
+                    ),
                   ),
                 ),
-              )
-            else
-              action('Làm mới', Icons.refresh_rounded, _refresh),
-            const SizedBox(width: 6),
-            action(
-              'Thông báo',
-              _failed
-                  ? Icons.notifications_active_outlined
-                  : Icons.notifications_none_rounded,
-              _notifications,
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            action('Cài đặt', Icons.settings_outlined, _settings),
-            const SizedBox(width: 6),
-            action(
-              'Đăng xuất',
-              Icons.logout_rounded,
-              _confirmSignOut,
-              exit: true,
-            ),
-          ],
+        const SizedBox(width: 6),
+        if (_social) ...[
+          action('Thêm liên kết', Icons.person_add_alt_1_outlined, _linkMenu),
+          const SizedBox(width: 8),
+        ],
+        action(
+          'Thông báo',
+          _failed
+              ? Icons.notifications_active_outlined
+              : Icons.notifications_none_rounded,
+          _notifications,
         ),
       ],
     );
   }
 
-  Widget _dashboard(BuildContext context) {
-    final theme = Theme.of(context);
-    final user = widget.account.user;
+  Widget _summary(BuildContext context) {
     final now = DateTime.now();
     final entries = _feed.entries;
     final monthly = entries?.where((e) => DateUtils.isSameMonth(e.date, now));
-    final tools = _tools.where((tool) => tool != _Tool.admin).toList();
-    final large = MediaQuery.textScalerOf(context).scale(14) > 17;
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: AioStyle.content,
-        children: [
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Mở hồ sơ',
-                padding: EdgeInsets.zero,
-                onPressed: () => setState(() => _tab = 2),
-                icon: CircleAvatar(
-                  radius: 23,
-                  backgroundColor: theme.colorScheme.primaryContainer,
-                  foregroundColor: theme.colorScheme.onPrimaryContainer,
-                  child: Text(
-                    user.name.characters.first.toUpperCase(),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Xin chào', style: theme.textTheme.bodySmall),
-                    Text(
-                      user.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: large && MediaQuery.sizeOf(context).width < 380
-                          ? theme.textTheme.titleSmall
-                          : theme.textTheme.titleLarge,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              _quickActions(theme.colorScheme),
-            ],
-          ),
-          const SizedBox(height: 20),
-          if (!widget.account.user.personalLedger)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                  'Máy chủ cũ đang dùng sổ gia đình. Tách sổ, liên kết và lặp khoản chi cần máy chủ 2.0.1.',
-                ),
+    if (_failed && entries == null) {
+      return Card(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Chưa tải được chi tiêu'),
               ),
             ),
-          if (_failed && entries == null)
-            Card(
-              child: AioStateView('Chưa tải được chi tiêu', onRetry: _refresh),
-            )
-          else
-            AioEntrance(
-              child: AioSummary(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text('Đã chi tháng ${monthLabel(now)}'),
-                          ),
-                          IconButton(
-                            tooltip: _hidden ? 'Hiện số tiền' : 'Ẩn số tiền',
-                            color: Colors.white,
-                            icon: Icon(
-                              _hidden
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                              size: 20,
-                            ),
-                            onPressed: () => setState(() => _hidden = !_hidden),
-                          ),
-                        ],
-                      ),
-                      if (monthly == null)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
-                          child: LinearProgressIndicator(),
-                        )
-                      else
-                        AioTotal(
-                          _hidden
-                              ? '••••••'
-                              : vnd(
-                                  monthly.fold<int>(
-                                    0,
-                                    (sum, e) => sum + e.amountVnd,
-                                  ),
-                                ),
-                        ),
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xffffd18b),
-                          foregroundColor: const Color(0xff282013),
-                        ),
-                        onPressed: _editExpense,
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Thêm khoản chi'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            TextButton.icon(
+              onPressed: _refresh,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Thử lại'),
             ),
-          if (_failed && entries != null)
-            ListTile(
-              title: const Text('Đang hiển thị dữ liệu cũ'),
-              trailing: const Icon(Icons.refresh),
-              onTap: _refresh,
-            ),
-          const AioSection('Tiện ích'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final columns = large && box.maxWidth < 480 ? 2 : 3;
-                  return Wrap(
-                    children: [
-                      for (final tool in tools)
-                        SizedBox(
-                          width: box.maxWidth / columns,
-                          child: InkWell(
-                            borderRadius: AioStyle.card,
-                            onTap: () => _openTool(tool),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 12,
-                                horizontal: 2,
-                              ),
-                              child: Column(
-                                children: [
-                                  AioIcon(
-                                    tool.icon,
-                                    color: tool.color,
-                                    size: 48,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    tool.label,
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.labelMedium,
-                                  ),
-                                ],
-                              ),
-                            ),
+          ],
+        ),
+      );
+    }
+    return AioEntrance(
+      child: AioSummary(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final small = box.maxHeight < 158;
+            final tiny = box.maxHeight < 127;
+            final pad = small ? 12.0 : 20.0;
+            final total = monthly == null
+                ? const LinearProgressIndicator()
+                : AioTotal(
+                    _hidden
+                        ? '••••••'
+                        : vnd(
+                            monthly.fold<int>(0, (sum, e) => sum + e.amountVnd),
                           ),
-                        ),
-                    ],
                   );
-                },
+            final add = FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xffffd18b),
+                foregroundColor: const Color(0xff282013),
+                minimumSize: const Size(48, 48),
+                padding: EdgeInsets.symmetric(
+                  horizontal: small ? 12 : 16,
+                  vertical: 6,
+                ),
+              ),
+              onPressed: _editExpense,
+              icon: const Icon(Icons.add_rounded),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Thêm khoản chi'),
+              ),
+            );
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                pad,
+                small ? 0 : 6,
+                8,
+                small ? 6 : 16,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                padding: EdgeInsets.zero,
+                              ),
+                              onPressed: _refresh,
+                              child: Text(
+                                _failed
+                                    ? 'Đang hiển thị dữ liệu cũ'
+                                    : 'Đã chi tháng ${monthLabel(now)}',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: _hidden ? 'Hiện số tiền' : 'Ẩn số tiền',
+                        color: Colors.white,
+                        icon: Icon(
+                          _hidden
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 20,
+                        ),
+                        onPressed: () => setState(() => _hidden = !_hidden),
+                      ),
+                      IconButton(
+                        tooltip: 'Làm mới chi tiêu',
+                        color: Colors.white,
+                        icon: const Icon(Icons.refresh_rounded, size: 20),
+                        onPressed: _refresh,
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: EdgeInsets.only(right: pad),
+                              child: total,
+                            ),
+                          ),
+                        ),
+                        if (tiny)
+                          IconButton.filled(
+                            tooltip: 'Thêm khoản chi',
+                            onPressed: _editExpense,
+                            icon: const Icon(Icons.add_rounded),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (!tiny) ...[
+                    SizedBox(height: small ? 4 : 14),
+                    Align(alignment: Alignment.centerLeft, child: add),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _dashboard(BuildContext context) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final wide = bounds.maxHeight < 435 && bounds.maxWidth >= 480;
+        final horizontal = bounds.maxWidth < 360 ? 12.0 : 16.0;
+        final gap = bounds.maxHeight < 570 ? 6.0 : 14.0;
+        final summaryHeight = (bounds.maxHeight * .27).clamp(128.0, 194.0);
+        final headerHeight = bounds.maxHeight < 570 ? 50.0 : 58.0;
+        final heading = Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Tiện ích', style: theme.textTheme.titleMedium),
+                ),
               ),
             ),
-          ),
-          if (user.isAdmin) ...[
-            const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                leading: const AioIcon(Icons.admin_panel_settings_outlined),
-                title: const Text('Quản trị'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openTool(_Tool.admin),
+            TextButton.icon(
+              onPressed: _arrange,
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              label: const Text('Sắp xếp'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
               ),
             ),
           ],
-        ],
-      ),
+        );
+        final grid = _HomeGrid(_shortcuts, _openTool, _arrange);
+        final header = SizedBox(
+          height: headerHeight,
+          child: _greeting(context),
+        );
+        return Padding(
+          padding: EdgeInsets.fromLTRB(horizontal, gap, horizontal, gap),
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        children: [
+                          header,
+                          SizedBox(height: gap),
+                          Expanded(child: _summary(context)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        children: [
+                          heading,
+                          Expanded(child: grid),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header,
+                    SizedBox(height: gap),
+                    SizedBox(height: summaryHeight, child: _summary(context)),
+                    if (bounds.maxHeight > 610) const SizedBox(height: 8),
+                    heading,
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 410),
+                          child: grid,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        );
+      },
     );
   }
 

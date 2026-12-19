@@ -1,6 +1,6 @@
 # Tài khoản All in one
 
-All in one yêu cầu đăng nhập ngay khi mở app. Phiên trên Android và iOS được lưu trên thiết bị. Web dùng cookie HttpOnly. App mặc định kết nối máy chủ Render hiện tại, với mục **Cài đặt máy chủ** trên màn hình đăng nhập điện thoại.
+All in one yêu cầu đăng nhập ngay khi mở app. Android và iOS lưu phiên trên thiết bị khi chọn lưu đăng nhập. Web dùng cookie HttpOnly. Điện thoại tự kết nối máy chủ mặc định. Chỉ Admin được đổi địa chỉ tại **Cá nhân → Quản trị → Cài đặt máy chủ**. Địa chỉ mới áp dụng cho lần đăng nhập sau trên thiết bị đó. Có thể chọn **Dùng mặc định** rồi **Áp dụng** để khôi phục.
 
 | Tài khoản | Vai trò ban đầu |
 | --- | --- |

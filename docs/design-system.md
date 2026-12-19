@@ -22,7 +22,9 @@ Dùng sáu màu chủ đạo ở `tilyPalette` và hai chế độ sáng, tối.
 
 - Thanh dưới chỉ có ở Home, Tìm kiếm và Cá nhân. Tìm kiếm hỗ trợ tiếng Việt không dấu.
 - Chi tiêu dùng hai lựa chọn Danh sách và Lịch. Mở menu bên phải để đổi sổ và xem cài đặt. Luôn cho phép quay về trang trước.
-- Home giữ tổng tháng và nút ghi nhanh. Nút mắt ẩn số tiền trong phiên. Mở Chi tiêu để xem và sửa khoản gần đây. Thời tiết và Đồng hồ có lối vào riêng. Bốn nút tròn cạnh tên xếp 2×2, đăng xuất cần xác nhận. Guest có nút làm mới thay cho thêm liên kết.
+- Home giữ tổng tháng và nút ghi nhanh. Nút mắt ẩn số tiền trong phiên. Cạnh tên chỉ có Thêm liên kết và Thông báo. Guest chỉ thấy chuông. Quét QR nằm trong Thêm liên kết. Thanh dưới có Home, Tìm kiếm và Cá nhân. Vào Cá nhân để mở Cài đặt hoặc xác nhận đăng xuất.
+- Home không cuộn. Lưới 3×3 luôn có chín tiện ích theo quyền của tài khoản. Dùng Sắp xếp hoặc nhấn giữ một ô để đổi thứ tự, thay tiện ích và khôi phục mặc định. Lưu bố cục riêng theo máy chủ và tài khoản trên thiết bị. Tìm kiếm vẫn mở được các mục chưa ghim.
+- Màn đăng nhập dùng máy chủ mặc định hoặc địa chỉ đã được Admin đặt trên thiết bị. Chỉ Admin được đổi địa chỉ ở màn Quản trị trên điện thoại.
 - Guest dùng sổ cá nhân, không hiện tên sổ gia đình hay chi chung. Quản trị chỉ hiện cho quản trị viên. Kho mật khẩu chỉ có trên nền tảng hỗ trợ.
 - Dữ liệu rỗng khác với lỗi kết nối. Tránh hiện số 0 khi chưa đọc được dữ liệu.
 
@@ -37,7 +39,7 @@ Trước khi đổi giao diện, ghi rõ người dùng muốn làm gì, điểm
 | Gõ từ khóa, chọn nhiều danh mục | Tìm không dấu trong nội dung, ghi chú và tên danh mục. Các từ cùng phải khớp, các danh mục được chọn theo phép hợp. Chỉ áp dụng khi bấm nút xác nhận. | `expense_filter_sheet.dart` |
 | Đọc thanh tỷ trọng | Mẫu số là tổng tháng theo sổ, chi chung hoặc riêng và từ khóa, trước khi thu hẹp theo danh mục. Mỗi dòng hiển thị cả số khoản và tiền. Tổng ở chân bảng gồm các danh mục đã chọn. | `ExpenseLedger.select` |
 | Chuyển danh sách sang lịch | Cùng một kết quả cho tổng, số khoản, ngày có dấu chấm, nhãn đọc ngày và từng dòng. Màn lịch chỉ liệt kê ngày đã chọn. | `ExpenseResults` |
-| Đọc sổ ở Home rồi mở Chi tiêu | Dùng chung `ExpenseFeed` trong phiên. Dữ liệu dưới 30 giây được dùng lại khi mở sổ. Kéo để lấy mới ngay. Sau khi ghi, tải lại và bỏ qua kết quả cũ đến trễ. | `expense_feed.dart` |
+| Đọc sổ ở Home rồi mở Chi tiêu | Dùng chung `ExpenseFeed` trong phiên. Dữ liệu dưới 30 giây được dùng lại khi mở sổ. Chạm nút làm mới ở Home hoặc kéo danh sách trong Chi tiêu. Sau khi ghi, tải lại và bỏ qua kết quả cũ đến trễ. | `expense_feed.dart` |
 | Đăng xuất hoặc đổi người | Hủy trạng thái cũ. Không lưu bản nháp hay chỉ mục tìm kiếm vào bộ nhớ lâu dài. Quyền xem và sửa vẫn do API kiểm tra. | `test/expense_experience_test.dart` |
 
 ## Kiểm tra trước khi duyệt

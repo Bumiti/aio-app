@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'activity_view.dart';
+import 'admin_server_dialog.dart';
+import 'app_preferences.dart';
 import 'aio_ui.dart';
 import 'tily_account.dart';
 import 'tily_theme.dart';
@@ -17,7 +20,8 @@ String _accountError(Object error) => error is TiLyAccountError
     : 'Chưa kết nối được với All in one.';
 
 class TiLyAdmin extends StatefulWidget {
-  const TiLyAdmin({super.key, required this.session});
+  const TiLyAdmin({super.key, required this.session, this.preferences});
+  final AppPreferences? preferences;
   final TiLySession session;
 
   @override
@@ -67,6 +71,31 @@ class _TiLyAdminState extends State<TiLyAdmin> {
               ),
             ),
       actions: [
+        if (!kIsWeb &&
+            widget.session.user.isAdmin &&
+            widget.session.user.active &&
+            widget.preferences != null)
+          IconButton(
+            tooltip: 'Cài đặt máy chủ',
+            icon: const Icon(Icons.dns_outlined),
+            onPressed: () async {
+              final saved = await showDialog<bool>(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => AdminServerDialog(
+                  session: widget.session,
+                  preferences: widget.preferences!,
+                ),
+              );
+              if (saved == true && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Đã lưu máy chủ cho lần đăng nhập sau.'),
+                  ),
+                );
+              }
+            },
+          ),
         IconButton(
           onPressed: _reload,
           icon: const Icon(Icons.refresh),

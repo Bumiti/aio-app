@@ -300,11 +300,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       store.fail = true;
-      final refresh = tester
-          .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
-          .show();
-      await tester.pumpAndSettle();
-      await refresh;
+      await tester.tap(find.byTooltip('Làm mới chi tiêu'));
       await tester.pumpAndSettle();
       expect(find.text('Đang hiển thị dữ liệu cũ'), findsOneWidget);
       expect(find.text(vnd(25500)), findsWidgets);
@@ -431,9 +427,16 @@ void main() {
       expect(find.text(vnd(446000)), findsOneWidget);
       expect(find.text('Chi gần đây'), findsNothing);
       expect(find.byType(WeatherPanel), findsNothing);
-      await tester.tap(find.byTooltip('Đăng xuất'));
-      await capture('signout');
-      await tester.tap(find.text('Hủy'));
+      expect(find.byTooltip('Đăng xuất'), findsNothing);
+      expect(find.byTooltip('Cài đặt'), findsNothing);
+      await tester.tap(find.byTooltip('Thêm liên kết'));
+      await capture('link-menu');
+      expect(find.text('Quét QR'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sắp xếp'));
+      await capture('shortcuts');
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Thông báo'));
       await capture('notices');
@@ -457,6 +460,11 @@ void main() {
       await tester.tap(find.text('Cá nhân'));
       await capture('personal');
       expect(find.text('Quản trị'), findsOneWidget);
+      await tester.ensureVisible(find.text('Đăng xuất'));
+      await tester.tap(find.text('Đăng xuất'));
+      await capture('signout');
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
       final open = find.text('Chi tiêu');
