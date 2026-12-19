@@ -46,7 +46,7 @@ Trên Render có thể đặt các biến này trước khi triển khai, rồi 
 
 ## Email và quản trị
 
-Cấu hình `Mail__ApiKey` và `Mail__From` trên máy chủ. Dùng địa chỉ gửi thuộc tên miền đã xác minh với [Resend](https://resend.com/docs/api-reference/emails/send-email). Khi thiếu cấu hình, API trả 503 cho yêu cầu gửi mã. Tài khoản cũ vẫn đăng nhập được. Trong Development có thể đặt `Mail__PickupDirectory` trỏ tới thư mục riêng bên ngoài repo và webroot để thử mã cục bộ. Xóa thư thử sau khi dùng.
+Chọn [Gmail qua Google Apps Script](docs/gmail-otp.md) hoặc Resend. Với Resend, cấu hình `Mail__ApiKey` và `Mail__From` trên máy chủ. Dùng địa chỉ gửi thuộc tên miền đã xác minh với [Resend](https://resend.com/docs/api-reference/emails/send-email). Khi thiếu cấu hình, API trả 503 cho yêu cầu gửi mã. Tài khoản cũ vẫn đăng nhập được. Trong Development có thể đặt `Mail__PickupDirectory` trỏ tới thư mục riêng bên ngoài repo và webroot để thử mã cục bộ. Xóa thư thử sau khi dùng.
 
 Mỗi mã có 8 chữ số, dùng một lần trong 10 phút, tối đa 5 lần nhập. Gửi lại sau 60 giây. Email cũ chỉ có trong hồ sơ chưa đủ điều kiện khôi phục. Vào **Hồ sơ** để xác minh bằng mã và mật khẩu hiện tại. Đặt lại mật khẩu sẽ kết thúc các phiên đang đăng nhập.
 

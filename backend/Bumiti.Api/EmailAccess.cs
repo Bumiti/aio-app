@@ -17,16 +17,16 @@ internal sealed partial class AccountStore
             var purpose = input.Purpose;
             if (step is not ("send" or "confirm") || purpose is not ("register" or "reset" or "bind") ||
                 email is not { Length: > 3 and <= 120 } || !MailAddress.TryCreate(email, out var parsed) ||
-                parsed.Address != email || !parsed.Host.Contains('.')) return Results.BadRequest();
+                parsed.Address != email || !parsed.Host.Contains('.') || email.IndexOfAny([',', ';', '\r', '\n']) >= 0)
+                return Results.BadRequest();
             var actor = purpose == "bind" ? await Authenticate(AccountEndpoints.Token(http.Request), ct) : null;
             if (purpose == "bind" && actor is null) return Results.Unauthorized();
             var scope = actor is null ? purpose : $"bind/{actor.Id}";
             if (step == "send")
             {
-                var key = app.Configuration["Mail:ApiKey"];
-                var from = app.Configuration["Mail:From"];
                 var pickup = app.Environment.IsDevelopment() ? app.Configuration["Mail:PickupDirectory"] : null;
-                if (pickup is null && (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(from)))
+                var mailer = OtpMail.Configure(app.Configuration);
+                if (pickup is null && mailer is null)
                     return Results.StatusCode(503);
                 var code = RandomNumberGenerator.GetInt32(100000000).ToString("D8");
                 await using var issue = db.CreateCommand("""
@@ -38,7 +38,6 @@ internal sealed partial class AccountStore
                 issue.Parameters.AddWithValue("purpose", scope);
                 issue.Parameters.AddWithValue("hash", Hasher.HashPassword("", code));
                 if (await issue.ExecuteNonQueryAsync(ct) == 0) return Results.StatusCode(429);
-                var action = purpose switch { "reset" => "đặt lại mật khẩu", "bind" => "liên kết email", _ => "đăng ký" };
                 if (pickup != null)
                 {
                     Directory.CreateDirectory(pickup);
@@ -46,21 +45,9 @@ internal sealed partial class AccountStore
                 }
                 else
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
-                    request.Headers.Authorization = new("Bearer", key);
-                    request.Content = JsonContent.Create(new
-                    {
-                        from,
-                        to = new[] { email },
-                        subject = $"All in one · Mã {action}",
-                        text = $"Mã {action} của bạn là {code}. Mã có hiệu lực 10 phút. Hãy giữ kín mã và bỏ qua nếu bạn không yêu cầu."
-                    });
-                    try
-                    {
-                        using var response = await clients.CreateClient("mail").SendAsync(request, ct);
-                        if (!response.IsSuccessStatusCode) return Results.StatusCode(502);
-                    }
-                    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return Results.StatusCode(502); }
+                    using var client = clients.CreateClient("mail");
+                    if (!await mailer!.Send(client, email, purpose, code, ct))
+                        return Results.StatusCode(502);
                 }
                 return Results.NoContent();
             }

@@ -44,7 +44,12 @@ if (args is ["--import", var seedPath])
     return;
 }
 
-builder.Services.AddHttpClient("mail", c => c.Timeout = TimeSpan.FromSeconds(12));
+builder.Services.AddHttpClient("mail", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(20);
+    c.MaxResponseContentBufferSize = 64 * 1024;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() =>
+    new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton(accounts);
 builder.Services.AddSingleton<YouTubeAudio>();
 builder.Services.AddSingleton<MediaConverter>();

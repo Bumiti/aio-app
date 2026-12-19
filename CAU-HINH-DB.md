@@ -51,8 +51,10 @@ dotnet run --no-launch-profile --project backend/Bumiti.Api
 | Tên | Giá trị |
 | --- | --- |
 | `ConnectionStrings__Postgres` | Chuỗi Npgsql bên trên. Có thể dùng host pooled của cùng DB cho API. |
-| `Mail__ApiKey` | Khóa API gửi thư Resend. |
-| `Mail__From` | Địa chỉ gửi đã xác minh. |
+| `Mail__GoogleUrl` | Nếu dùng Gmail, nhập URL Web app kết thúc bằng `/exec`. Xem [các bước thiết lập](docs/gmail-otp.md). |
+| `Mail__GoogleKey` | Nếu dùng Gmail, nhập giá trị `AIO_KEY` từ Script Properties. |
+| `Mail__ApiKey` | Nếu dùng Resend, nhập khóa API và để trống cả hai biến Gmail. |
+| `Mail__From` | Địa chỉ gửi đã xác minh của Resend. |
 | `ASPNETCORE_HTTP_PORTS` | `10000` |
 | `AllInOne__InitialAdminPassword` | Chỉ đặt để khởi tạo Admin khi chưa có. |
 
