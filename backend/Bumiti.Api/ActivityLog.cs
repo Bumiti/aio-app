@@ -12,6 +12,11 @@ internal static class ActivityLog
         {
             if (!http.Request.Path.StartsWithSegments("/api")) { await next(); return; }
             http.Response.Headers.CacheControl = "no-store";
+            if (http.GetEndpoint()?.Metadata.GetMetadata<UsageMonitor.AggregateOnly>() != null)
+            {
+                await next();
+                return;
+            }
             var start = Stopwatch.GetTimestamp();
             var route = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "unknown";
             var status = 500;

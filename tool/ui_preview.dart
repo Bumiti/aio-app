@@ -28,6 +28,7 @@ void main() {
     'feature-stats': 'Thống kê tính năng',
     'history': 'Lịch sử sử dụng',
     'sharing': 'Dữ liệu dùng thử',
+    'usage-policy': 'Chính sách dữ liệu dùng thử',
     'activity': 'Người dùng hoạt động',
     'api': 'Log API',
     'register': 'Đăng ký',

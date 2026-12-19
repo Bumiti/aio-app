@@ -208,6 +208,7 @@ class _Catalogue extends TiLyAccountClient {
   };
   @override
   Future<Map<String, dynamic>> usageSummary(int days) async => {
+    'counts': {'expenses': 8, 'calendar': 4},
     'users': [
       {
         'id': 'first',
@@ -633,18 +634,14 @@ void main() {
       expect(find.text('Home'), findsNothing);
       await tester.tap(find.text('Tính năng'));
       await capture('feature-stats');
+      expect(find.text('48 lượt mở · 7 ngày qua'), findsOneWidget);
       await tester.ensureVisible(find.text('Chi tiêu'));
       await tester.tap(find.text('Chi tiêu'));
       await capture('history');
       expect(find.text('Đà Nẵng · VN'), findsWidgets);
       expect(find.text('192.0.2.42'), findsNothing);
-      await tester.tap(find.text('Địa chỉ IP').first);
-      await tester.pumpAndSettle();
-      expect(find.text('192.0.2.42'), findsOneWidget);
-      await show(
-        'sharing',
-        const Scaffold(body: UsageDialog(first: true, region: null)),
-      );
+      expect(find.text('Địa chỉ IP'), findsNothing);
+      await show('sharing', const UsagePolicyPage(mode: UsageMode.off));
       await show('activity', const ActivityView(_Catalogue()));
       await tester.tap(find.text('Log API'));
       await capture('api');
@@ -770,6 +767,16 @@ void main() {
         () => precacheImage(const AssetImage('assets/tily-logo.png'), screen),
       );
       await show('login', TiLySignIn(onSignIn: (_, _) async {}));
+      final policy = find.text('Chính sách dữ liệu dùng thử');
+      await tester.ensureVisible(policy);
+      await tester.pumpAndSettle();
+      await tester.tap(policy);
+      await capture('usage-policy');
+      expect(find.textContaining('cải thiện phần mềm'), findsOneWidget);
+      expect(find.text('Đồng ý chia sẻ chi tiết'), findsNothing);
+      expect(find.text('Lưu và tắt thống kê'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       if (compact) {
         await tester.enterText(find.byType(TextFormField).first, 'demo');
         tester.view.viewInsets = const FakeViewPadding(bottom: 290);

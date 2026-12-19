@@ -107,10 +107,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
   }, client: widget.account.client);
   late UsageSharing _usage;
   void _startSharing() {
-    final sharing = _usage = UsageSharing(widget.account);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && identical(sharing, _usage)) sharing.start(context);
-    });
+    _usage = UsageSharing(widget.account)..start();
   }
 
   int _tab = 0;
@@ -390,6 +387,9 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
                           ListTile(
                             leading: const Icon(Icons.privacy_tip_outlined),
                             title: const Text('Dữ liệu dùng thử'),
+                            subtitle: const Text(
+                              'Chính sách và lựa chọn chia sẻ',
+                            ),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => _usage.settings(context),
                           ),

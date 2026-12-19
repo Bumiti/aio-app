@@ -195,13 +195,29 @@ class _AdminMonitorState extends State<AdminMonitor> {
               return const AioLoading();
             }
             final users = (snap.data!['users'] as List).cast<_Row>();
-            final features = (snap.data!['features'] as List).cast<_Row>();
+            final shared = (snap.data!['features'] as List).cast<_Row>();
+            final byName = {
+              for (final row in shared) row['feature']: {...row},
+            };
+            final counters = snap.data!['counts'] as Map? ?? const {};
+            for (final entry in counters.entries) {
+              final row = byName.putIfAbsent(
+                entry.key,
+                () => {'feature': entry.key, 'visits': 0, 'unique': 0},
+              );
+              row['combined'] = entry.value as int;
+              row['visits'] = (row['visits'] as int) + (entry.value as int);
+            }
+            final features = byName.values.toList()
+              ..sort(
+                (a, b) => (b['visits'] as int).compareTo(a['visits'] as int),
+              );
             final active = users.where((u) => u['visits'] > 0).length;
-            final total = features.fold<int>(
+            final list = people ? users : features;
+            final total = list.fold<int>(
               0,
               (sum, f) => sum + (f['visits'] as int),
             );
-            final list = people ? users : features;
             String label(_Row row) => people
                 ? row['username']
                 : _labels[row['feature']] ?? row['feature'];
@@ -283,7 +299,7 @@ class _AdminMonitorState extends State<AdminMonitor> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Chỉ tính lượt mở được chia sẻ. Số 0 có thể do người dùng chưa bật chia sẻ.',
+                        people ? 'Chỉ tính tài khoản đã bật chia sẻ chi tiết.' : 'Tổng gồm lượt đếm theo giờ và lượt chia sẻ chi tiết. Chỉ lượt chi tiết có lịch sử theo người.',
                         style: theme.textTheme.bodySmall,
                       ),
                       AioSection(
@@ -313,11 +329,13 @@ class _AdminMonitorState extends State<AdminMonitor> {
                 }
                 final row = filtered[i - 1], title = label(row);
                 final count = row['visits'] as int;
+                final counted = row['combined'] as int? ?? 0;
+                final hasDetails = count > counted;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 10),
                   child: InkWell(
                     borderRadius: AioStyle.card,
-                    onTap: () => detail(row, title),
+                    onTap: hasDetails ? () => detail(row, title) : null,
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
@@ -338,12 +356,16 @@ class _AdminMonitorState extends State<AdminMonitor> {
                                   style: theme.textTheme.titleMedium,
                                 ),
                               ),
-                              const Icon(Icons.chevron_right),
+                              if (hasDetails) const Icon(Icons.chevron_right),
                             ],
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            '$count lượt · ${row['unique']} ${people ? 'tính năng' : 'người'}',
+                            people
+                                ? '$count lượt · ${row['unique']} tính năng'
+                                : counted == 0
+                                ? '$count lượt mở'
+                                : '$count lượt mở, $counted lượt không gắn tên',
                           ),
                           const SizedBox(height: 8),
                           LinearProgressIndicator(
@@ -353,7 +375,11 @@ class _AdminMonitorState extends State<AdminMonitor> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            _time(row['at']),
+                            people
+                                ? _time(row['at'])
+                                : hasDetails
+                                ? '${row['unique']} người chia sẻ chi tiết · ${_time(row['at'])}'
+                                : 'Không có lịch sử cá nhân',
                             style: theme.textTheme.bodySmall,
                           ),
                         ],
@@ -439,7 +465,7 @@ class _HistoryState extends State<_History> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Giờ địa phương. Tỉnh/thành do người dùng cung cấp. IP và quốc gia là thông tin tham khảo theo mạng.',
+                  'Giờ địa phương. Tỉnh/thành do người dùng cung cấp. Mã quốc gia tùy thuộc vào mạng di động.',
                 ),
                 const SizedBox(height: 16),
               ],
@@ -491,13 +517,6 @@ class _HistoryState extends State<_History> {
                   const Divider(height: 24),
                   Text(e['device']),
                   Text(place.isEmpty ? 'Chưa rõ khu vực' : place),
-                  if (e['ip'] != null)
-                    ExpansionTile(
-                      key: ValueKey(e['id']),
-                      tilePadding: EdgeInsets.zero,
-                      title: const Text('Địa chỉ IP'),
-                      children: [SelectableText(e['ip'])],
-                    ),
                 ],
               ),
             ),

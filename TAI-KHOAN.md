@@ -56,7 +56,21 @@ Kho mật khẩu lưu tên miền, tên tài khoản và mật khẩu trên thi�
 
 ## Dữ liệu dùng thử
 
-Từ 2.1.0, thành viên có thể đồng ý hoặc từ chối khi app hỏi. Cả hai lựa chọn đều cho phép dùng các tiện ích. Cài đặt lưu riêng cho tài khoản trên từng thiết bị và máy chủ. Trong **Cá nhân → Dữ liệu dùng thử**, chọn **Tắt chia sẻ** để ngừng gửi từ máy này. **Tắt và xóa lịch sử dùng thử** còn xóa các lượt mở của tài khoản trên máy chủ. Nếu đã bật trên các thiết bị khác, hãy tắt ở từng máy. Guest và Admin không gửi lượt mở.
+### Bản 2.1.1
+
+**Mục đích là cải thiện phần mềm.** Nhóm phát triển dùng số lượt mở để ưu tiên nâng cấp các tiện ích phổ biến. Chia sẻ chi tiết giúp xác định các dòng máy cần kiểm thử. Màn đăng nhập có trang chính sách chỉ để đọc. Đăng nhập và đọc chính sách đều không bật thống kê.
+
+Mặc định tắt với thành viên chưa chọn. Vào **Cá nhân → Dữ liệu dùng thử**, chọn **Chỉ đếm lượt mở** hoặc **Chia sẻ chi tiết**, rồi nhấn nút đồng ý tương ứng. Không cần nhập tỉnh/thành. Có thể quay lại để hủy, tắt thống kê hoặc xóa lịch sử đã gửi. Giữ nguyên lựa chọn đã lưu trên bản 2.1.0.
+
+Trong bản mới, máy chủ không đọc địa chỉ IP để lập báo cáo. Android gửi mã quốc gia của mạng di động nếu có khi người dùng đồng ý chia sẻ chi tiết. Lần khởi động đầu tiên sau khi nâng cấp backend sẽ bỏ hai cột `ip` và `source` khỏi `aio_usage`. Triển khai backend mới trước ứng dụng. Việc này chỉ áp dụng cho bảng thống kê, không thay đổi nhật ký của nhà cung cấp hạ tầng hay các bản sao lưu.
+
+Chế độ chỉ đếm gửi mã tiện ích qua phiên đã xác thực. Máy chủ kiểm tra tư cách thành viên rồi cộng vào bảng `aio_feature_counts` chỉ gồm giờ UTC, mã tính năng và tổng lượt. Yêu cầu đếm được bỏ qua trong màn Log API. Nhật ký vận hành khác vẫn hoạt động. Tổng theo giờ giữ tối đa 30 ngày hiển thị và được dọn khi khởi động hoặc mỗi giờ. Không thể tách riêng một cá nhân khỏi tổng đã cộng. Chức năng xóa lịch sử áp dụng cho các lượt chi tiết.
+
+Trong Giám sát, tab Tính năng cộng hai nguồn và ghi riêng số lượt chỉ đếm. Tab Người dùng và lịch sử chỉ bao gồm lượt chia sẻ chi tiết. Các kỳ thống kê tổng hợp tính theo giờ, có thể thiếu một phần giờ ở đầu kỳ. Cần triển khai backend mới trước khi dùng bộ đếm.
+
+### Thông tin về bản cũ 2.1.0
+
+Trong bản cũ 2.1.0, thành viên có thể đồng ý hoặc từ chối khi app hỏi. Cả hai lựa chọn đều cho phép dùng các tiện ích. Cài đặt lưu riêng cho tài khoản trên từng thiết bị và máy chủ. Trong **Cá nhân → Dữ liệu dùng thử**, chọn **Tắt chia sẻ** để ngừng gửi từ máy này. **Tắt và xóa lịch sử dùng thử** còn xóa các lượt mở của tài khoản trên máy chủ. Nếu đã bật trên các thiết bị khác, hãy tắt ở từng máy. Guest và Admin không gửi lượt mở.
 
 Khi bật, Admin xem được tên tài khoản, thời điểm, tên tiện ích được mở, thiết bị, IP và mã quốc gia nếu có. Android gửi hãng, model và phiên bản hệ điều hành. Web chỉ nêu nền tảng. Tỉnh/thành có thể để trống, nhập tay hoặc nhờ Android điền một lần bằng vị trí gần đúng. Android có thể dùng dịch vụ tra cứu địa chỉ của hệ thống. App chỉ gửi nội dung ô tỉnh/thành cho máy chủ All in one khi người dùng đồng ý. Không nhập địa chỉ nhà. IP và quốc gia phụ thuộc mạng hoặc proxy và có thể sai.
 

@@ -9,6 +9,8 @@ async function call(path, session, body, expected=200, method=body?'POST':'GET')
     'X-Aio-User':session?.user.id ?? '',
     Authorization:'Bearer '+(session?.token ?? ''),
     'X-Forwarded-For':'192.0.2.12',
+    'CF-Connecting-IP':'192.0.2.13',
+    'CF-IPCountry':'US',
   },body:JSON.stringify(body)});
   assert.equal(response.status,expected,method+' '+path+' returned '+response.status);
   if (expected===200) return response.json();
@@ -19,6 +21,22 @@ const stats='admin/usage?days=7', history='admin/usage/history?days=7&user='+a.u
 const visit={consent:true,feature:'notes',device:'Demo Android',region:'Hà Nội',country:'VN'};
 const clear=s=>call('usage',s,undefined,204,'DELETE');
 await clear(a);await clear(b);
+const countPath='usage/count';
+const onlyFeature={feature:'clock'};
+const baseline=(await call(stats,admin)).counts.clock??0;
+await call(countPath,null,onlyFeature,401);
+await call(countPath,admin,onlyFeature,403);
+await call(countPath,{...a,user:b.user},onlyFeature,403);
+await call(countPath,a,{feature:'unexpected'},400);
+await Promise.all([a,a,b].map(s=>call(countPath,s,onlyFeature,204)));
+const aggregate=await call(stats,admin);
+assert.equal(aggregate.counts.clock,baseline+3);
+assert.equal(aggregate.features.length,0);
+assert.equal(aggregate.users.find(u=>u.id===a.user.id).visits,0);
+assert.deepEqual((await call(history,admin)).events,[]);
+assert.deepEqual((await call('admin/usage/history?days=7&feature=clock',admin)).events,[]);
+assert(!(await call('admin/activity',admin)).logs.some(e=>e.route.includes(countPath)));
+console.log('PASS aggregate opens, no per-user history, no count endpoint in activity logs');
 for(const path of [stats,history]) {
   for(const s of [null,a,b]) await call(path,s,undefined,403);
 }
@@ -40,7 +58,9 @@ assert(!report.users.some(u=>u.id===admin.user.id));
 const first=await call(history,admin);
 assert.equal(first.events.length,50);
 assert.equal(first.more,true);
-assert.equal(first.events[0].ip,'127.0.0.1');
+assert(first.events.every(e=>!('ip' in e) && !('source' in e)));
+assert.equal(first.events[0].country,'VN');
+assert(!JSON.stringify(first).includes('192.0.2.'));
 assert.equal(first.events[0].region,visit.region);
 const next=await call(history+'&before='+first.events.at(-1).id,admin);
 assert.equal(next.events.length,1);

@@ -6,6 +6,7 @@ import 'cloud_expense_store.dart';
 import 'email_access.dart';
 import 'tily_account.dart';
 import 'tily_theme.dart';
+import 'usage_sharing.dart';
 
 class TiLySignIn extends StatefulWidget {
   const TiLySignIn({
@@ -271,6 +272,17 @@ class _TiLySignInState extends State<TiLySignIn> {
               child: const Text('Quên mật khẩu?'),
             ),
           ],
+        ),
+        TextButton.icon(
+          onPressed: _busy
+              ? null
+              : () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const UsagePolicyPage(),
+                  ),
+                ),
+          icon: const Icon(Icons.privacy_tip_outlined, size: 18),
+          label: const Text('Chính sách dữ liệu dùng thử'),
         ),
       ],
     );

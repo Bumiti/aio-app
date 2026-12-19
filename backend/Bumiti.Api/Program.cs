@@ -68,6 +68,12 @@ builder.Services.AddHttpClient<YouTubeMetadata>(client =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("feature-counts", policy =>
+    {
+        policy.PermitLimit = 600;
+        policy.Window = TimeSpan.FromMinutes(1);
+        policy.QueueLimit = 0;
+    });
     options.AddFixedWindowLimiter("account-login", policy =>
     {
         policy.PermitLimit = 20;

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -20,6 +21,12 @@ class _Client extends TiLyAccountClient {
   _Client(String id)
     : super(url: 'https://example.invalid', token: 'sample', expectedUser: id);
   final sent = <Map<String, dynamic>>[];
+  final counts = <String>[];
+  @override
+  Future<void> countFeature(String feature) async {
+    counts.add(feature);
+  }
+
   bool deleted = false;
   @override
   Future<TiLyUser> me() async =>
@@ -81,9 +88,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final client = _Client('me');
+    int deviceCalls = 0;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('aio/usage'),
-      (call) async => {'device': 'Android test', 'country': 'VN'},
+      (call) async {
+        deviceCalls++;
+        return {'device': 'Android test', 'country': 'VN'};
+      },
     );
     UsageSharing sharing(_Client c) => UsageSharing(
       TiLySession(TiLyUser(c.expectedUser!, 'Test', 'member', true), c),
@@ -100,17 +111,51 @@ void main() {
     }
 
     final user = sharing(client);
-    final initial = user.start(context);
+    await user.start();
     await tester.pumpAndSettle();
-    await press('Không chia sẻ');
-    await initial;
+    expect(find.byType(AlertDialog), findsNothing);
     user.open('clock');
     await tester.pumpAndSettle();
+    expect(client.counts, isEmpty);
+    expect(deviceCalls, 0);
     expect(client.sent, isEmpty);
+    final preferences = SharedPreferencesAsync();
+    const prefix = 'aio.usage.v1.https://example.invalid.';
+    await preferences.setString('${prefix}old', 'off');
+    final declined = _Client('old');
+    final previous = sharing(declined);
+    await previous.start();
+    previous.open('home');
+    await tester.pumpAndSettle();
+    expect(declined.counts, isEmpty);
+    expect(declined.sent, isEmpty);
+    expect(find.byType(AlertDialog), findsNothing);
+    final cancelled = user.settings(context);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await press('Chia sẻ chi tiết');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await cancelled;
+    user.open('notes');
+    await tester.pumpAndSettle();
+    expect(client.sent, isEmpty);
+    expect(deviceCalls, 0);
+    final countOnly = user.settings(context);
+    await tester.pumpAndSettle();
+    await press('Chỉ đếm lượt mở');
+    await press('Đồng ý chỉ đếm lượt mở');
+    await countOnly;
+    user.open('clock');
+    await tester.pumpAndSettle();
+    expect(client.counts, ['clock']);
+    expect(deviceCalls, 0);
     final enable = user.settings(context);
     await tester.pumpAndSettle();
+    await press('Chia sẻ chi tiết');
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Đà Nẵng');
-    await press('Đồng ý chia sẻ');
+    await press('Đồng ý chia sẻ chi tiết');
     await enable;
     user.open('notes');
     await tester.pumpAndSettle();
@@ -120,12 +165,19 @@ void main() {
       client.sent.single.keys,
       unorderedEquals(['consent', 'region', 'feature', 'device', 'country']),
     );
-    final other = sharing(_Client('another'));
-    final offer = other.start(context);
+    final otherClient = _Client('another');
+    final other = sharing(otherClient);
+    await other.start();
     await tester.pumpAndSettle();
-    expect(find.text('Đà Nẵng'), findsNothing);
-    await press('Không chia sẻ');
-    await offer;
+    expect(otherClient.sent, isEmpty);
+    expect(otherClient.counts, isEmpty);
+    expect(deviceCalls, 1);
+    final returning = _Client('me');
+    await sharing(returning).start();
+    await tester.pumpAndSettle();
+    expect(returning.sent.single['feature'], 'home');
+    expect(returning.counts, isEmpty);
+    expect(find.byType(AlertDialog), findsNothing);
     final revoke = user.settings(context);
     await tester.pumpAndSettle();
     await press('Tắt và xóa lịch sử dùng thử');
@@ -134,6 +186,11 @@ void main() {
     user.open('home');
     await tester.pumpAndSettle();
     expect(client.deleted, isTrue);
+    final reopened = sharing(client);
+    await reopened.start();
+    reopened.open('clock');
+    await tester.pumpAndSettle();
+    expect(client.counts, ['clock']);
     expect(client.sent, hasLength(1));
   });
 }

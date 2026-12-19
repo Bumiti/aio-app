@@ -116,7 +116,8 @@ class TiLyAccountClient {
       if (expectedUser != null &&
           (path.startsWith('daily/') ||
               path.startsWith('circles') ||
-              path == 'usage')) {
+              path == 'usage' ||
+              path == 'usage/count')) {
         request.headers['X-Aio-User'] = expectedUser!;
       }
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
@@ -127,7 +128,7 @@ class TiLyAccountClient {
       final response = await client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(Duration(seconds: path == 'usage' ? 10 : 90));
+          .timeout(Duration(seconds: path.startsWith('usage') ? 10 : 90));
       if (response.statusCode < 200 || response.statusCode > 299) {
         if (response.statusCode == 401 && path != 'login') onExpired?.call();
         throw TiLyAccountError(response.statusCode);
@@ -199,6 +200,10 @@ class TiLyAccountClient {
 
   Future<void> reportUsage(Map<String, dynamic> visit) async {
     await _send('POST', 'usage', visit);
+  }
+
+  Future<void> countFeature(String feature) async {
+    await _send('POST', 'usage/count', {'feature': feature});
   }
 
   Future<void> deleteUsage() async {

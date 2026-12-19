@@ -2,7 +2,7 @@
 
 App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch tuần và tháng, liên kết người yêu hoặc nhóm bạn, đồng hồ và thời tiết. Mỗi người tự chọn khoản muốn chia sẻ.
 
-[Tải APK Android 2.1.0](https://github.com/Bumiti/aio-app/releases/download/v2.1.0/All-in-one-Android-2.1.0.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md) · [Backlog trước khi mở công khai](BACKLOG.md)
+[Tải APK Android 2.1.1](https://github.com/Bumiti/aio-app/releases/download/v2.1.1/All-in-one-Android-2.1.1.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md) · [Backlog trước khi mở công khai](BACKLOG.md)
 
 - Khi thêm khoản chi, nhập **25** để lưu **25.000 ₫**, hoặc **25,5** để lưu **25.500 ₫**. App lưu số tiền theo đồng Việt Nam. Cờ **Chi chung** đánh dấu khoản chung và tổng tháng vẫn tính cả khoản.
 - Ngày mặc định là hôm nay. Thứ và tháng được tính tự động từ ngày.
@@ -11,7 +11,11 @@ App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch t
 - Bản Android/iOS có kho mật khẩu trên thiết bị, tải MP3 từ URL trực tiếp, nhập MP3 và phát tệp đã lưu. Video YouTube được hỗ trợ có thể tải dưới dạng MP3 hoặc MP4 qua máy chủ. Bản web gửi tệp tới mục Tải về của trình duyệt.
 - Xem [khởi tạo tài khoản và quản trị All in one](TAI-KHOAN.md) và [cấu hình backend](CAU-HINH-DB.md).
 
-## Bản 2.1.0
+## Bản 2.1.1
+
+Đăng nhập xong, thành viên vào thẳng Home. Mở **Chính sách dữ liệu dùng thử** ở màn đăng nhập để xem mục đích, thông tin được gửi và thời hạn lưu. Thống kê mặc định tắt cho người mới. Mở **Cá nhân → Dữ liệu dùng thử** để lựa chọn và xác nhận. Các lựa chọn đã lưu trên bản 2.1.0 vẫn được giữ.
+
+## Tài khoản
 
 - Thành viên có thể đồng ý hoặc từ chối chia sẻ [dữ liệu dùng thử](TAI-KHOAN.md#dữ-liệu-dùng-thử). Mở **Cá nhân → Dữ liệu dùng thử** để thay đổi lựa chọn hoặc xóa lịch sử dùng thử.
 - Admin vào thẳng **Giám sát**. Chọn **Người dùng** hoặc **Tính năng**, đổi khoảng thời gian và chạm vào từng dòng để xem chi tiết. **Log API** mở nhật ký vận hành.
@@ -22,7 +26,7 @@ App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch t
 - Chạm **Thêm liên kết** cạnh chuông để quét QR, xem mã cá nhân, mời bằng tên hoặc quản lý liên kết. Vào **Cá nhân** để mở **Cài đặt** hoặc **Đăng xuất**.
 - App tự chọn máy chủ khi đăng nhập. Trên điện thoại, chỉ Admin có thể đổi địa chỉ tại **Giám sát → ⋮ → Quản trị tài khoản → Cài đặt máy chủ**.
 
-## Sử dụng bản 2.1.0
+## Sử dụng bản 2.1.1
 
 - Mở **Uống nước**, **Ghi chú** hoặc **Việc cần làm** từ **Tìm kiếm** để dùng riêng. Vào **Liên kết → Đôi mình → Mỗi ngày bên nhau** để dùng với người yêu.
 - Trong **Uống nước**, chọn giờ nhắc và mục tiêu. Chỉ bật chia sẻ cho người bạn muốn cho xem tổng hôm nay và mục tiêu. Xem [hướng dẫn chi tiết](docs/couple-trips.md).
@@ -76,7 +80,7 @@ Dockerfile đóng gói Flutter Web cùng backend để đăng nhập qua cùng t
 
 All in one tự kiểm tra phiên bản khi mở app. Bạn cũng có thể vào **Cài đặt → Kiểm tra cập nhật**. Android tải APK chính thức từ GitHub Releases, xác minh tệp và mở trình cài đặt để bạn bấm xác nhận. Lần đầu, Android có thể yêu cầu cấp quyền cài ứng dụng cho All in one. Bản web kiểm tra phiên bản đang triển khai và cho phép tải lại trang để cập nhật.
 
-Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v2.1.0 và tên APK tương ứng All-in-one-Android-2.1.0.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.
+Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v2.1.1 và tên APK tương ứng All-in-one-Android-2.1.1.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.
 
 
 Người đang dùng bản Android trước 1.5.0 cần tải và cài APK All in one một lần từ GitHub Releases để chuyển sang tên gói tải mới.
