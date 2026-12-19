@@ -101,11 +101,54 @@ class _TiLyMusicState extends State<TiLyMusic> {
     }
   }
 
-  Future<void> _perform(Future<void> Function() action) async {
+  Future<void> _perform(
+    Future<void> Function() action, {
+    Uri? source,
+    bool video = false,
+  }) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       await action();
+    } on MediaRefusal catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text('Chưa tải được ${video ? "MP4" : "MP3"}'),
+          content: Text(error.message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Đóng'),
+            ),
+            if (musicFilesAvailable)
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, 'import'),
+                child: const Text('Nhập tệp có sẵn'),
+              ),
+            if (source != null)
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, 'open'),
+                child: const Text('Mở YouTube'),
+              ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (choice == 'open' && source != null) {
+        try {
+          if (!await launchUrl(source, mode: LaunchMode.externalApplication)) {
+            _message('Chưa mở được YouTube.');
+          }
+        } catch (_) {
+          _message('Chưa mở được YouTube.');
+        }
+      } else if (choice == 'import') {
+        await _import();
+      }
     } on TimeoutException {
       _message('Tải nhạc quá lâu. Kiểm tra kết nối và thử lại.');
     } on http.ClientException {
@@ -117,7 +160,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
     } catch (_) {
       _message('Chưa xử lý được tệp nhạc. Bạn thử lại nhé.');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _busy) setState(() => _busy = false);
     }
   }
 
@@ -172,67 +215,77 @@ class _TiLyMusicState extends State<TiLyMusic> {
     if (!mounted || choice == null) return;
     final (url, video) = choice;
     final format = video ? "mp4" : "mp3";
-    await _perform(() async {
-      final videoId = youTubeVideoId(url);
-      if (!musicFilesAvailable) {
-        if (videoId == null) {
-          await _download(url, _fileName(directMusicTitle(url), 'Bài hát'));
-        } else {
-          final info = await _youTubeInfo(
-            MusicTrack(videoId, 'YouTube', url, null),
-          );
-          await widget.session.client.downloadMedia(
-            format,
-            videoId,
-            (stream) => storeMp3(
-              widget.session.user.id,
-              _fileName(info?.title ?? videoId, 'Bài hát') +
-                  (video ? '.mp4' : ''),
-              stream,
-            ),
-          );
+    final videoId = youTubeVideoId(url);
+    final source = videoId == null
+        ? null
+        : Uri.https('www.youtube.com', '/watch', {'v': videoId});
+    await _perform(
+      () async {
+        if (!musicFilesAvailable) {
+          if (videoId == null) {
+            await _download(url, _fileName(directMusicTitle(url), 'Bài hát'));
+          } else {
+            final info = await _youTubeInfo(
+              MusicTrack(videoId, 'YouTube', url, null),
+            );
+            await widget.session.client.downloadMedia(
+              format,
+              videoId,
+              (stream) => storeMp3(
+                widget.session.user.id,
+                _fileName(info?.title ?? videoId, 'Bài hát') +
+                    (video ? '.mp4' : ''),
+                stream,
+              ),
+            );
+          }
+          _message('Đã gửi tệp tới trình duyệt. Kiểm tra mục Tải về.');
+          return;
         }
-        _message('Đã gửi tệp tới trình duyệt. Kiểm tra mục Tải về.');
-        return;
-      }
-      final existing = _tracks
-          .where(
-            (item) => videoId != null
-                ? item.videoId == videoId && item.video == video
-                : item.link == url,
-          )
-          .firstOrNull;
-      if (existing?.file != null) {
-        _message('Tệp đã có trong thư viện.');
-        return;
-      }
+        final existing = _tracks
+            .where(
+              (item) => videoId != null
+                  ? item.videoId == videoId && item.video == video
+                  : item.link == url,
+            )
+            .firstOrNull;
+        if (existing?.file != null) {
+          _message('Tệp đã có trong thư viện.');
+          return;
+        }
 
-      final id = const Uuid().v4();
-      if (videoId != null) {
-        final draft =
-            existing ??
-            MusicTrack(
-              id,
-              'Video YouTube',
-              Uri.https('www.youtube.com', '/watch', {'v': videoId}),
-              null,
-              thumbnail: Uri.https('i.ytimg.com', '/vi/$videoId/hqdefault.jpg'),
-            );
-        await _saveYouTube(draft, video: video);
-      } else {
-        final track =
-            existing ??
-            MusicTrack(
-              id,
-              directMusicTitle(url),
-              url,
-              null,
-              albumIds: {?_album},
-            );
-        await _saveMedia(track, (file) => _download(url, file));
-      }
-      _message('Đã lưu tệp vào máy.');
-    });
+        final id = const Uuid().v4();
+        if (videoId != null) {
+          final draft =
+              existing ??
+              MusicTrack(
+                id,
+                'Video YouTube',
+                source,
+                null,
+                thumbnail: Uri.https(
+                  'i.ytimg.com',
+                  '/vi/$videoId/hqdefault.jpg',
+                ),
+              );
+          await _saveYouTube(draft, video: video);
+        } else {
+          final track =
+              existing ??
+              MusicTrack(
+                id,
+                directMusicTitle(url),
+                url,
+                null,
+                albumIds: {?_album},
+              );
+          await _saveMedia(track, (file) => _download(url, file));
+        }
+        _message('Đã lưu tệp vào máy.');
+      },
+      source: source,
+      video: video,
+    );
   }
 
   Future<void> _saveYouTube(MusicTrack draft, {bool video = false}) async {
@@ -411,9 +464,9 @@ class _TiLyMusicState extends State<TiLyMusic> {
       final file = await picker.openFile(
         acceptedTypeGroups: const [
           picker.XTypeGroup(
-            label: 'MP3',
-            extensions: ['mp3'],
-            uniformTypeIdentifiers: ['public.mp3'],
+            label: 'MP3 / MP4',
+            extensions: ['mp3', 'mp4'],
+            uniformTypeIdentifiers: ['public.mp3', 'public.mpeg-4'],
           ),
         ],
       );
@@ -422,7 +475,10 @@ class _TiLyMusicState extends State<TiLyMusic> {
           existing ??
           MusicTrack(
             const Uuid().v4(),
-            file.name.replaceFirst(RegExp(r'\.mp3$', caseSensitive: false), ''),
+            file.name.replaceFirst(
+              RegExp(r'\.(mp3|mp4)$', caseSensitive: false),
+              '',
+            ),
             null,
             null,
             albumIds: {?_album},
@@ -430,7 +486,9 @@ class _TiLyMusicState extends State<TiLyMusic> {
       await _saveMedia(
         track,
         (id) => storeMp3(widget.session.user.id, id, file.openRead()),
+        video: file.name.toLowerCase().endsWith('.mp4'),
       );
+      _message('Đã lưu tệp vào thư viện.');
     });
   }
 
@@ -597,7 +655,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
         .where((item) => item.id == _album)
         .firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: const Text('Thư viện nhạc')),
+      appBar: AppBar(title: const Text('Nhạc và video')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 620),
@@ -628,7 +686,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
                           OutlinedButton.icon(
                             onPressed: _busy ? null : _import,
                             icon: const Icon(Icons.file_open_outlined),
-                            label: const Text('Nhập MP3'),
+                            label: const Text('Nhập tệp'),
                           ),
                       ],
                     ),
@@ -710,7 +768,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
                           icon: Icons.library_music_outlined,
                           detail: current == null
                               ? (musicFilesAvailable
-                                    ? 'Dán link YouTube hoặc nhập tệp MP3.'
+                                    ? 'Dán link YouTube hoặc nhập tệp MP3, MP4.'
                                     : 'Tệp được lưu trong mục Tải về của trình duyệt.')
                               : null,
                         ),
@@ -771,7 +829,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
             'download' => _perform(() async {
               await _saveYouTube(track);
               _message('Đã lưu tệp vào máy.');
-            }),
+            }, source: track.link),
             'open' => _open(track),
             'import' => _import(track),
             'export' => _export(anchor, track),
@@ -796,7 +854,10 @@ class _TiLyMusicState extends State<TiLyMusic> {
             if (track.link != null && track.file != null)
               const PopupMenuItem(value: 'open', child: Text('Mở liên kết')),
             if (musicFilesAvailable && track.file == null)
-              const PopupMenuItem(value: 'import', child: Text('Gắn tệp MP3')),
+              const PopupMenuItem(
+                value: 'import',
+                child: Text('Gắn tệp MP3 / MP4'),
+              ),
             if (track.file != null)
               const PopupMenuItem(value: 'export', child: Text('Chia sẻ tệp')),
             if (track.file != null && phoneFoldersAvailable)

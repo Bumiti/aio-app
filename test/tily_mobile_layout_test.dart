@@ -41,6 +41,25 @@ void main() {
     expect(find.text('Xin chào'), findsOneWidget);
     expect(find.text('Nhạc và video'), findsOneWidget);
     expect(find.text('Quản trị'), findsNothing);
+    for (final item in ['Thêm liên kết', 'Thông báo', 'Cài đặt', 'Đăng xuất']) {
+      expect(find.byTooltip(item), findsOneWidget);
+    }
+    for (final tool in ['Đồng hồ', 'Thời tiết']) {
+      await tester.ensureVisible(find.text(tool));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tool));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Báo thức'),
+        tool == 'Đồng hồ' ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Địa điểm'),
+        tool == 'Thời tiết' ? findsOneWidget : findsNothing,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('Tìm kiếm'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'nhạc');

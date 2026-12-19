@@ -2,6 +2,20 @@ import 'package:bumiti_expenses/src/tily_music_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('radio link keeps just the selected video', () {
+    final link = musicLink(
+      'https://www.youtube.com/watch?v=T0sHaz4H9MQ&list=RDT0sHaz4H9MQ&start_radio=1',
+    );
+    expect(youTubeVideoId(link!), 'T0sHaz4H9MQ');
+    expect(
+      youTubeVideoId(
+        musicLink(
+          r'https://www.youtube.com/watch?v=T0sHaz4H9MQ\&list=RDT0sHaz4H9MQ\&start_radio=1',
+        )!,
+      ),
+      'T0sHaz4H9MQ',
+    );
+  });
   test('normalizes the common YouTube links and rejects a playlist or spoofed host', () {
     const id = 'dQw4w9WgXcQ';
     for (final url in [

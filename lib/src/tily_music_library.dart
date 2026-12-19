@@ -32,7 +32,10 @@ String? youTubeVideoId(Uri uri) {
   final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
   final id = switch (segments) {
     [final value] when uri.host == 'youtu.be' => value,
-    ['watch'] => uri.queryParameters['v'],
+    ['watch'] => uri.queryParameters['v']?.replaceFirst(
+      RegExp(r'(?:%5C|\\)$', caseSensitive: false),
+      '',
+    ),
     ['shorts' || 'live' || 'embed', final value] => value,
     _ => null,
   };

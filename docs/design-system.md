@@ -22,7 +22,7 @@ Dùng sáu màu chủ đạo ở `tilyPalette` và hai chế độ sáng, tối.
 
 - Thanh dưới chỉ có ở Home, Tìm kiếm và Cá nhân. Tìm kiếm hỗ trợ tiếng Việt không dấu.
 - Chi tiêu dùng hai lựa chọn Danh sách và Lịch. Mở menu bên phải để đổi sổ và xem cài đặt. Luôn cho phép quay về trang trước.
-- Từ Home, chạm vào khoản gần đây để sửa. Nút mắt ẩn số tiền và danh sách gần đây trong phiên ở Home. Đây là tuỳ chọn hiển thị, quyền truy cập vẫn do phiên và API quyết định.
+- Home giữ tổng tháng và nút ghi nhanh. Nút mắt ẩn số tiền trong phiên. Mở Chi tiêu để xem và sửa khoản gần đây. Thời tiết và Đồng hồ có lối vào riêng. Bốn nút tròn cạnh tên xếp 2×2, đăng xuất cần xác nhận. Guest có nút làm mới thay cho thêm liên kết.
 - Guest dùng sổ cá nhân, không hiện tên sổ gia đình hay chi chung. Quản trị chỉ hiện cho quản trị viên. Kho mật khẩu chỉ có trên nền tảng hỗ trợ.
 - Dữ liệu rỗng khác với lỗi kết nối. Tránh hiện số 0 khi chưa đọc được dữ liệu.
 

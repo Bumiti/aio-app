@@ -9,7 +9,8 @@
 - **Xuất Excel** tạo tệp .xlsx gồm Khoản chi, Từng phần, Tổng hợp và Chuyển tiền. Kiểm tra người nhận trong bảng chia sẻ của máy. Tệp đã xuất vẫn tồn tại sau khi rời nhóm.
 - **Thư tay** có các mốc 1 phút, 1 giờ, 1 ngày và 7 ngày. Chỉ người gửi và người nhận xem được qua API. Máy chủ giữ nội dung đến giờ giao cho người nhận. Thư không mã hóa đầu cuối. Mở lại hoặc kéo tải lại để kiểm tra thư mới. Khi rời nhóm, thư liên quan đến người rời bị xóa, các khoản chi đã ghi vẫn còn. Giải tán liên kết xóa dữ liệu của liên kết.
 - **Lịch** có mũi tên dọc thu về tuần hoặc mở tháng. Mũi tên trái phải đổi khoảng xem. Chạm ngày để lọc riêng, chạm **Xem cả tuần** để trở lại. Chạm **Âm** để chọn ngày trong lịch âm Việt Nam.
-- **Đồng hồ** cho tìm thành phố hoặc lấy vị trí khi yêu cầu, làm tròn tọa độ đến hai chữ số thập phân. Chạm thẻ để xem 12 giờ và 5 ngày. Báo thức đặt từng lần ngay trong ứng dụng. Trên điện thoại cần cấp quyền thông báo và quyền hẹn chính xác nếu hệ điều hành yêu cầu. Thông báo dùng âm thanh hệ thống. Trên web cần giữ trang hoạt động.
+- **Thời tiết** cho tìm thành phố hoặc lấy vị trí khi yêu cầu, làm tròn tọa độ đến hai chữ số thập phân. Chạm thẻ để xem 12 giờ và 5 ngày.
+- **Đồng hồ** hiển thị giờ thiết bị và cho phép đặt báo thức từng lần ngay trong ứng dụng. Trên điện thoại cần cấp quyền thông báo và quyền hẹn chính xác nếu hệ điều hành yêu cầu. Thông báo dùng âm thanh hệ thống. Trên web cần giữ trang hoạt động.
 - **Nhạc và video** chọn MP3 hoặc MP4 trước khi dán link YouTube. Chỉ dùng nguồn được phép tải. Giới hạn đầu ra 50 MB cho MP3 và 150 MB cho MP4. Android có thể lưu ra thư mục đã chọn. Web dùng mục tải về của trình duyệt.
 
 ## Cấu hình thử nghiệm

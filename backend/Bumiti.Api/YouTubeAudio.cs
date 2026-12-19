@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 
-internal sealed class YouTubeAudio(IConfiguration configuration)
+internal sealed class YouTubeAudio(IConfiguration configuration, ILogger<YouTubeAudio> logger)
 {
     private const int MaxBytes = 50 * 1024 * 1024;
     private readonly SemaphoreSlim _capacity = new(1);
@@ -37,8 +37,8 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
                 "--no-js-runtimes", "--js-runtimes", "node",
                 "--socket-timeout", "12", "--retries", "1", "--fragment-retries", "1",
                 "--match-filter", "!is_live & duration <= 1200",
-                "--max-filesize", format=="mp4"?"150M":"40M", "--format",
-                format=="mp4"?"bv[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][height<=720]":"bestaudio/best",
+                "--max-filesize", format == "mp4" ? "150M" : "40M", "--format",
+                format == "mp4" ? "bv[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][height<=720]" : "bestaudio/best",
                 "--output", stem + ".%(ext)s"
             ];
             foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
@@ -72,8 +72,12 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
             var failure = await reason;
 
             var output = new FileInfo(stem + "." + format);
-            if (process.ExitCode != 0 || !output.Exists || output.Length <= 0 || output.Length > (format == "mp4" ? 3 * MaxBytes : MaxBytes))
+            if (output.Exists && output.Length > (format == "mp4" ? 3 * MaxBytes : MaxBytes)) failure = "limit";
+            if (process.ExitCode != 0 || !output.Exists || output.Length <= 0 || failure == "limit")
+            {
+                logger.LogWarning("Media request failed for {Format} ({Reason}, exit {ExitCode})", format, failure, process.ExitCode);
                 return Results.Json(new { reason = failure }, statusCode: 422);
+            }
             var folder = workspace.FullName;
             var stream = output.OpenRead();
             context.Response.OnCompleted(() =>
@@ -102,13 +106,23 @@ internal sealed class YouTubeAudio(IConfiguration configuration)
         while (await reader.ReadLineAsync(ct) is string line)
         {
             var message = line.ToLowerInvariant();
-            if (message.Contains("sign in") || message.Contains("403") || message.Contains("private video"))
+            if (reason == "restricted") continue;
+            if (message.Contains("private video") || message.Contains("age-restricted") || message.Contains("members-only"))
+            {
                 reason = "restricted";
+                continue;
+            }
+            if (message.Contains("sign in") || message.Contains("confirm you") && message.Contains("bot"))
+                reason = "verification";
+            else if (reason == "verification") continue;
+            else if (message.Contains("http error 403") || message.Contains("403 forbidden")) reason = "denied";
+            else if (message.Contains("http error 429")) reason = "throttled";
             else if (message.Contains("ffmpeg") || message.Contains("ffprobe")) reason = "converter";
             else if (message.Contains("timed out")) reason = "timeout";
             else if (message.Contains("filesize") || message.Contains("larger than")) reason = "limit";
         }
         return reason;
+
     }
 
     private static void RemoveWorkspace(string folder)

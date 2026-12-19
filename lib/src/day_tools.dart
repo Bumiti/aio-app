@@ -78,7 +78,7 @@ Map parseMeteo(Map input, String city) {
 class DayState extends ChangeNotifier {
   DayState(this.user, this.alert, {this.client}) {
     _ticker = Timer.periodic(const Duration(seconds: 5), (_) => tick());
-    _restore();
+    _restoreAlarms();
   }
   final TiLyAccountClient? client;
   final String user;
@@ -112,7 +112,6 @@ class DayState extends ChangeNotifier {
     } else if (changed) {
       notifyListeners();
     }
-    if (changed && now.minute % 30 == 0 && place != null && !busy) load(place!);
   }
 
   Future<void> modifyAlarm({int? remove, TimeOfDay? value}) async {
@@ -129,16 +128,27 @@ class DayState extends ChangeNotifier {
     if (!_closed) notifyListeners();
   }
 
-  Future<void> _restore() async {
+  Future<void> _restoreAlarms() async {
     try {
       await alarms.restore();
       if (!_closed) notifyListeners();
     } catch (_) {
       /* Optional native storage. */
     }
+  }
+
+  Future<void> restoreWeather() async {
+    if (busy || _closed) return;
+    if (place != null) {
+      if (updated == null ||
+          DateTime.now().difference(updated!).inMinutes >= 30) {
+        await load(place!);
+      }
+      return;
+    }
     try {
       final raw = await SharedPreferencesAsync().getString(key);
-      if (raw != null && !_closed) await load(jsonDecode(raw));
+      if (raw != null && !_closed && place == null) await load(jsonDecode(raw));
     } catch (_) {
       /* A city is optional. */
     }
@@ -207,20 +217,6 @@ class DayState extends ChangeNotifier {
   }
 }
 
-class DayCard extends StatelessWidget {
-  const DayCard(this.state, this.open, {super.key});
-  final DayState state;
-  final VoidCallback open;
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: state,
-    builder: (context, _) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: WeatherPanel(state, open),
-    ),
-  );
-}
-
 class WeatherPanel extends StatelessWidget {
   const WeatherPanel(this.day, this.open, {super.key});
   final DayState day;
@@ -275,16 +271,14 @@ class WeatherPanel extends StatelessWidget {
                         Row(
                           children: [
                             Icon(
-                              day.alarms.times.isEmpty
-                                  ? Icons.schedule
-                                  : Icons.alarm_on,
+                              Icons.calendar_today_outlined,
                               color: Colors.white,
                               size: 18,
                             ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '${_clock(day.now)} · ${weekdayLabel(day.now)}',
+                                '${weekdayLabel(day.now)} · ${dateLabel(day.now)}',
                               ),
                             ),
                             const Icon(
@@ -336,7 +330,7 @@ class WeatherPanel extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      r?['city'] ?? 'Thời tiết và báo thức',
+                                      r?['city'] ?? 'Dự báo thời tiết',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 16,
@@ -524,21 +518,33 @@ class _Horizon extends CustomPainter {
   bool shouldRepaint(_Horizon old) => night != old.night || rain != old.rain;
 }
 
-class DayTools extends StatefulWidget {
-  const DayTools(this.state, {super.key});
+class WeatherPage extends StatefulWidget {
+  const WeatherPage(this.state, {super.key});
   final DayState state;
   @override
-  State<DayTools> createState() => _DayToolsState();
+  State<WeatherPage> createState() => _WeatherPageState();
 }
 
-class _DayToolsState extends State<DayTools> {
+class _WeatherPageState extends State<WeatherPage> {
   DayState get day => widget.state;
   final query = TextEditingController();
-  bool searching = false, scheduling = false;
+  bool searching = false;
+  Timer? refresh;
+  @override
+  void initState() {
+    super.initState();
+    day.restoreWeather();
+    refresh = Timer.periodic(
+      const Duration(minutes: 30),
+      (_) => day.restoreWeather(),
+    );
+  }
+
   List results = [];
   String? error;
   @override
   void dispose() {
+    refresh?.cancel();
     cityFocus.dispose();
     query.dispose();
     super.dispose();
@@ -589,32 +595,6 @@ class _DayToolsState extends State<DayTools> {
     }
   }
 
-  Future<void> alarm([int? remove]) async {
-    if (scheduling) return;
-    final time = remove == null
-        ? await showTimePicker(context: context, initialTime: TimeOfDay.now())
-        : null;
-    if (!mounted || remove == null && time == null) return;
-    setState(() => scheduling = true);
-    try {
-      await day.modifyAlarm(value: time, remove: remove);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is FormatException
-                  ? e.message
-                  : 'Chưa đặt được báo thức. Kiểm tra quyền thông báo.',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => scheduling = false);
-    }
-  }
-
   void details() {
     if (day.report != null) {
       Navigator.push(
@@ -629,7 +609,7 @@ class _DayToolsState extends State<DayTools> {
   final cityFocus = FocusNode();
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Đồng hồ và thời tiết')),
+    appBar: AppBar(title: const Text('Thời tiết')),
     body: AioColumn(
       child: ListenableBuilder(
         listenable: day,
@@ -643,42 +623,6 @@ class _DayToolsState extends State<DayTools> {
                 icon: const Icon(Icons.insights),
                 label: const Text('Dự báo chi tiết'),
               ),
-            AioSection(
-              'Báo thức',
-              action: IconButton(
-                tooltip: 'Thêm báo thức',
-                onPressed: scheduling ? null : () => alarm(),
-                icon: const Icon(Icons.add_alarm),
-              ),
-            ),
-            if (day.alarms.times.isEmpty)
-              Card(
-                child: ListTile(
-                  leading: const AioIcon(Icons.alarm),
-                  title: const Text('Đặt báo thức'),
-                  subtitle: const Text('Theo giờ trên thiết bị'),
-                  onTap: scheduling ? null : () => alarm(),
-                ),
-              ),
-            for (final entry
-                in day.alarms.times.entries.toList()
-                  ..sort((a, b) => a.value.compareTo(b.value)))
-              Card(
-                child: ListTile(
-                  title: Text(
-                    _clock(entry.value),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  subtitle: Text(dateLabel(entry.value)),
-                  trailing: IconButton(
-                    onPressed: scheduling ? null : () => alarm(entry.key),
-                    tooltip: 'Hủy báo thức',
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                ),
-              ),
-            if (!LocalAlarms.native)
-              const Text('Trên web, giữ ứng dụng mở để nhận lời nhắc.'),
             AioSection(
               'Địa điểm',
               action: day.place == null
@@ -743,6 +687,145 @@ class _DayToolsState extends State<DayTools> {
             ),
           ],
         ),
+      ),
+    ),
+  );
+}
+
+class ClockPage extends StatefulWidget {
+  const ClockPage(this.day, {super.key});
+  final DayState day;
+  @override
+  State<ClockPage> createState() => _ClockPageState();
+}
+
+class _ClockPageState extends State<ClockPage> {
+  DayState get day => widget.day;
+  bool scheduling = false;
+
+  Future<void> alarm([int? remove]) async {
+    if (scheduling) return;
+    final time = remove == null
+        ? await showTimePicker(context: context, initialTime: TimeOfDay.now())
+        : null;
+    if (!mounted || remove == null && time == null) return;
+    setState(() => scheduling = true);
+    try {
+      await day.modifyAlarm(value: time, remove: remove);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is FormatException
+                  ? e.message
+                  : 'Chưa đặt được báo thức. Kiểm tra quyền thông báo.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => scheduling = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Đồng hồ')),
+    body: AioColumn(
+      child: ListenableBuilder(
+        listenable: day,
+        builder: (context, _) {
+          final now = day.now;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            children: [
+              AioSummary(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 28,
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        '${weekdayLabel(now)} · ${dateLabel(now)}',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 10),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _clock(now),
+                          style: const TextStyle(
+                            fontSize: 64,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -2,
+                            height: 1.2,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.public_rounded,
+                            size: 16,
+                            color: Color(0xffa4ead4),
+                          ),
+                          SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Giờ trên thiết bị',
+                              style: TextStyle(color: Color(0xffc9f2e5)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const AioSection('Báo thức'),
+              if (day.alarms.times.isEmpty)
+                const Card(
+                  child: ListTile(
+                    leading: AioIcon(Icons.alarm_off_outlined),
+                    title: Text('Chưa có báo thức'),
+                    subtitle: Text('Chọn giờ để được nhắc ở lần tới.'),
+                  ),
+                ),
+              for (final entry
+                  in day.alarms.times.entries.toList()
+                    ..sort((a, b) => a.value.compareTo(b.value)))
+                Card(
+                  child: ListTile(
+                    title: Text(
+                      _clock(entry.value),
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    subtitle: Text(dateLabel(entry.value)),
+                    trailing: IconButton(
+                      onPressed: scheduling ? null : () => alarm(entry.key),
+                      tooltip: 'Hủy báo thức',
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: scheduling ? null : () => alarm(),
+                icon: const Icon(Icons.add_alarm_rounded),
+                label: Text(scheduling ? 'Đang đặt…' : 'Đặt báo thức'),
+              ),
+              const SizedBox(height: 12),
+              if (!LocalAlarms.native)
+                const Text('Trên web, giữ ứng dụng mở để nhận lời nhắc.'),
+            ],
+          );
+        },
       ),
     ),
   );

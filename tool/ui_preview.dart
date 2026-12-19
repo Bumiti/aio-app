@@ -14,6 +14,7 @@ void main() {
     'calendar': 'Lịch',
     'categories': 'Danh mục',
     'music': 'Nhạc và video',
+    'media-error': 'Khi nguồn từ chối tải',
     'files': 'Tệp và ảnh',
     'vault': 'Kho mật khẩu',
     'search': 'Tìm kiếm',
@@ -33,7 +34,9 @@ void main() {
     'trips': 'Chuyến đi',
     'split': 'Chia tiền',
     'forecast': 'Dự báo chi tiết',
-    'weather': 'Đồng hồ và thời tiết',
+    'weather': 'Thời tiết',
+    'clock': 'Đồng hồ',
+    'signout': 'Xác nhận đăng xuất',
     'week': 'Lịch tuần',
   };
   const modes = {

@@ -151,10 +151,12 @@ void main() {
       );
       await tester.pumpWidget(home(store, 'One'));
       await tester.pumpAndSettle();
-      expect(find.text(coffee.title), findsOneWidget);
+      expect(find.text(coffee.title), findsNothing);
+      expect(find.text(vnd(coffee.amountVnd)), findsOneWidget);
       await tester.tap(find.text('Chi tiêu'));
       await tester.pumpAndSettle();
       expect(find.text('Sổ cá nhân'), findsOneWidget);
+      expect(find.text(coffee.title), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(store.loads, 1);
@@ -162,6 +164,7 @@ void main() {
       final next = _CountingStore();
       await tester.pumpWidget(home(next, 'Two'));
       expect(find.text(coffee.title), findsNothing);
+      expect(find.text(vnd(coffee.amountVnd)), findsNothing);
       await tester.pumpAndSettle();
       expect(next.loads, 1);
       expect(find.text(vnd(0)), findsOneWidget);

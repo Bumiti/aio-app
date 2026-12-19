@@ -2,7 +2,7 @@
 
 App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch tuần và tháng, liên kết người yêu hoặc nhóm bạn, đồng hồ và thời tiết. Mỗi người tự chọn khoản muốn chia sẻ.
 
-[Tải APK Android 2.0.2](https://github.com/Bumiti/aio-app/releases/download/v2.0.2/All-in-one-Android-2.0.2.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md)
+[Tải APK Android 2.0.3](https://github.com/Bumiti/aio-app/releases/download/v2.0.3/All-in-one-Android-2.0.3.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md) · [Backlog trước khi mở công khai](BACKLOG.md)
 
 - Khi thêm khoản chi, nhập **25** để lưu **25.000 ₫**, hoặc **25,5** để lưu **25.500 ₫**. App lưu số tiền theo đồng Việt Nam. Cờ **Chi chung** đánh dấu khoản chung và tổng tháng vẫn tính cả khoản.
 - Ngày mặc định là hôm nay. Thứ và tháng được tính tự động từ ngày.
@@ -11,21 +11,21 @@ App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch t
 - Bản Android/iOS có kho mật khẩu trên thiết bị, tải MP3 từ URL trực tiếp, nhập MP3 và phát tệp đã lưu. Video YouTube được hỗ trợ có thể tải dưới dạng MP3 hoặc MP4 qua máy chủ. Bản web gửi tệp tới mục Tải về của trình duyệt.
 - Xem [khởi tạo tài khoản và quản trị All in one](TAI-KHOAN.md) và [cấu hình backend](CAU-HINH-DB.md).
 
-## Sử dụng bản 2.0.2
+## Sử dụng bản 2.0.3
 
 - Mở **+** cạnh chuông hoặc **Quét QR** để kết nối. Trong **Liên kết**, mở không gian đôi để xem ngày kỷ niệm và lịch hẹn, hoặc tạo chuyến đi trong nhóm bạn để ghi chi phí và xuất Excel. **Thư tay** cho phép chọn giờ giao. Mở chuông để xem lời mời và thư chưa đọc.
 - Trong **Lịch**, dùng mũi tên dọc để chuyển tuần hoặc tháng, mũi tên ngang để chuyển khoảng thời gian. Chạm vào ngày âm để mở lịch âm.
-- Các chức năng mới cần máy chủ 2.0.2. Xem [hướng dẫn dùng thử và cấu hình](docs/couple-trips.md).
+- Mở **Chi tiêu** để xem các khoản gần đây. Chạm nút đăng xuất cạnh Cài đặt và xác nhận để thoát. Xem [hướng dẫn dùng thử và cấu hình](docs/couple-trips.md).
 
 - Dùng **Đăng ký** để nhận mã xác minh. Với tài khoản cũ, mở **Cá nhân → Hồ sơ** để liên kết email trước khi cần đặt lại mật khẩu.
 - Mở **Liên kết** và mời theo tên đăng nhập. Chọn người yêu hoặc nhóm bạn. Sau khi người kia chấp nhận, mỗi bên tự bật chia sẻ. Mặc định chỉ các khoản đánh dấu **Chi chung** sẽ hiện khi bật. Kiểm tra kỹ trước khi bật chia sẻ cả khoản riêng hoặc ghi chú, kể cả các khoản cũ.
 - Chọn lặp ngày, tuần hoặc tháng trên khoản gốc. Khi đọc sổ, máy chủ bổ sung các kỳ đã đến hạn theo giờ Việt Nam. Ngày vượt độ dài tháng chuyển sang ngày cuối tháng. Đổi khoản gốc về **Không lặp** để dừng. Các kỳ đã tạo vẫn giữ nguyên. Chọn **Lưu và thêm tiếp** để nhập khoản mới cùng ngày.
-- Mở **Đồng hồ** để đặt báo thức và xem dự báo. Chọn thành phố hoặc cấp quyền lấy vị trí. Ứng dụng dùng tọa độ làm tròn để lấy dự báo từ AccuWeather nếu đã cấu hình hoặc [Open-Meteo](https://open-meteo.com/). Trên trình duyệt, giữ trang hoạt động để nhận lời nhắc.
+- Mở **Đồng hồ** để xem giờ và đặt báo thức. Mở **Thời tiết** để xem dự báo. Chọn thành phố hoặc cấp quyền lấy vị trí. Ứng dụng dùng tọa độ làm tròn để lấy dự báo từ AccuWeather nếu đã cấu hình hoặc [Open-Meteo](https://open-meteo.com/). Trên trình duyệt, giữ trang hoạt động để nhận lời nhắc.
 - Tính năng tài khoản, chia sẻ, giám sát và lặp cần API 2.0.1. Nếu app báo máy chủ cũ, sổ vẫn dùng quyền truy cập trước khi nâng cấp.
 
 ## Nhạc, tệp và ảnh
 
-Trong **Home → Nhạc và video**, chọn **Tải MP3 / MP4** để thêm nhạc và lấy thông tin bài hát. Dùng menu của bài để đổi tên, xếp vào album hoặc gắn MP3. Chỉ tải nội dung bạn có quyền lưu. Khả năng tải tùy thuộc nguồn và máy chủ.
+Trong **Home → Nhạc và video**, chọn **Tải MP3 / MP4** để thêm nhạc và lấy thông tin bài hát. Dùng menu của bài để đổi tên, xếp vào album hoặc gắn tệp MP3 / MP4. Khi YouTube từ chối, bạn có thể mở video chính thức hoặc nhập tệp đã có trên máy. Chỉ tải nội dung bạn có quyền lưu. Khả năng tải tùy thuộc nguồn và máy chủ.
 
 Mở **Home → Tệp và ảnh** trong ứng dụng điện thoại để tạo thư mục con, nhập nhiều mục, xem ảnh, đổi tên, chuyển thư mục hoặc chia sẻ. Mục đã nhập là bản sao lưu riêng theo tài khoản trên thiết bị.
 
@@ -62,7 +62,7 @@ Dockerfile đóng gói Flutter Web cùng backend để đăng nhập qua cùng t
 
 All in one tự kiểm tra phiên bản khi mở app. Bạn cũng có thể vào **Cài đặt → Kiểm tra cập nhật**. Android tải APK chính thức từ GitHub Releases, xác minh tệp và mở trình cài đặt để bạn bấm xác nhận. Lần đầu, Android có thể yêu cầu cấp quyền cài ứng dụng cho All in one. Bản web kiểm tra phiên bản đang triển khai và cho phép tải lại trang để cập nhật.
 
-Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v2.0.2 và tên APK tương ứng All-in-one-Android-2.0.2.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.
+Khi phát hành Android, tăng cả phiên bản và build number trong pubspec.yaml. Đính kèm APK cùng chữ ký với bản đang cài. Dùng tag dạng v2.0.3 và tên APK tương ứng All-in-one-Android-2.0.3.apk trên bản phát hành chính thức. Với web, dùng tool/build-web.ps1 để nhúng phiên bản của bản dựng trước khi đóng gói.
 
 
 Người đang dùng bản Android trước 1.5.0 cần tải và cài APK All in one một lần từ GitHub Releases để chuyển sang tên gói tải mới.

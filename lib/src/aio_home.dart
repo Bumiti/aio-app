@@ -34,7 +34,8 @@ enum _Tool {
   files('Tệp và ảnh', Icons.folder_copy_outlined, Color(0xff1c6d90)),
   vault('Kho mật khẩu', Icons.lock_outline, Color(0xffa64463)),
   connections('Liên kết', Icons.people_outline, Color(0xff236b68)),
-  clock('Đồng hồ', Icons.alarm_outlined, Color(0xff4560a3)),
+  weather('Thời tiết', Icons.wb_sunny_outlined, Color(0xffa66105)),
+  clock('Đồng hồ', Icons.schedule_rounded, Color(0xff4560a3)),
   admin('Quản trị', Icons.admin_panel_settings_outlined, Color(0xff545eb2));
 
   const _Tool(this.label, this.icon, this.color);
@@ -64,7 +65,7 @@ class AioHome extends StatefulWidget {
 }
 
 class _AioHomeState extends State<AioHome> {
-  late DayState _day = _newDay();
+  late DayState _day;
   DayState _newDay() => DayState(widget.account.user.id, () {
     if (!mounted) return;
     SystemSound.play(SystemSoundType.alert);
@@ -102,12 +103,11 @@ class _AioHomeState extends State<AioHome> {
 
   Future<void> _refresh() => _feed.refresh();
 
-  Future<void> _editExpense([Expense? expense]) async {
+  Future<void> _editExpense() async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final date = await Navigator.of(context).push<DateTime>(
       MaterialPageRoute(
         builder: (_) => ExpenseForm(
-          expense: expense,
           personalBook:
               widget.account.user.personalLedger || widget.account.user.isGuest,
           canShare:
@@ -129,6 +129,7 @@ class _AioHomeState extends State<AioHome> {
   @override
   void initState() {
     super.initState();
+    _day = _newDay();
     _startFeed();
   }
 
@@ -197,7 +198,8 @@ class _AioHomeState extends State<AioHome> {
     _Tool.music => TiLyMusic(session: widget.account),
     _Tool.files => TiLyFiles(user: widget.account.user),
     _Tool.vault => TiLyVault(session: widget.account),
-    _Tool.clock => DayTools(_day),
+    _Tool.clock => ClockPage(_day),
+    _Tool.weather => WeatherPage(_day),
     _Tool.connections => Connections(widget.account),
     _Tool.admin => TiLyAdmin(session: widget.account),
   });
@@ -325,7 +327,7 @@ class _AioHomeState extends State<AioHome> {
                       iconColor: theme.colorScheme.error,
                       leading: const Icon(Icons.logout),
                       title: const Text('Đăng xuất'),
-                      onTap: widget.onSignOut,
+                      onTap: _confirmSignOut,
                     ),
                   ),
                 ],
@@ -374,15 +376,104 @@ class _AioHomeState extends State<AioHome> {
     );
   }
 
+  Future<void> _confirmSignOut() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        icon: const Icon(Icons.logout_rounded),
+        title: const Text('Đăng xuất?'),
+        content: Text(
+          'Bạn sẽ đăng xuất tài khoản ${widget.account.user.name} trên thiết bị này.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && yes == true) await widget.onSignOut();
+  }
+
+  Widget _quickActions(ColorScheme colors) {
+    Widget action(
+      String label,
+      IconData glyph,
+      VoidCallback run, {
+      bool exit = false,
+    }) {
+      return SizedBox.square(
+        dimension: 48,
+        child: IconButton(
+          tooltip: label,
+          onPressed: run,
+          style: IconButton.styleFrom(
+            shape: const CircleBorder(),
+            backgroundColor: exit
+                ? colors.errorContainer.withValues(alpha: .52)
+                : colors.surfaceContainer,
+            foregroundColor: exit ? colors.onErrorContainer : colors.primary,
+          ),
+          icon: Icon(glyph, size: 22),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_social)
+              action(
+                'Thêm liên kết',
+                Icons.person_add_alt_1_outlined,
+                () => _open(Connections(widget.account, inviting: true)),
+              )
+            else
+              action('Làm mới', Icons.refresh_rounded, _refresh),
+            const SizedBox(width: 6),
+            action(
+              'Thông báo',
+              _failed
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_none_rounded,
+              _notifications,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            action('Cài đặt', Icons.settings_outlined, _settings),
+            const SizedBox(width: 6),
+            action(
+              'Đăng xuất',
+              Icons.logout_rounded,
+              _confirmSignOut,
+              exit: true,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _dashboard(BuildContext context) {
     final theme = Theme.of(context);
     final user = widget.account.user;
     final now = DateTime.now();
     final entries = _feed.entries;
     final monthly = entries?.where((e) => DateUtils.isSameMonth(e.date, now));
-    final tools = _tools
-        .where((t) => !widget.account.user.isGuest || t != _Tool.clock)
-        .toList();
+    final tools = _tools.where((tool) => tool != _Tool.admin).toList();
     final large = MediaQuery.textScalerOf(context).scale(14) > 17;
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -423,27 +514,8 @@ class _AioHomeState extends State<AioHome> {
                   ],
                 ),
               ),
-              if (_social)
-                IconButton(
-                  tooltip: 'Thêm liên kết',
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: () =>
-                      _open(Connections(widget.account, inviting: true)),
-                ),
-              IconButton(
-                tooltip: 'Thông báo',
-                onPressed: _notifications,
-                icon: Icon(
-                  _failed
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_none_rounded,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Cài đặt',
-                onPressed: _settings,
-                icon: const Icon(Icons.settings_outlined),
-              ),
+              const SizedBox(width: 8),
+              _quickActions(theme.colorScheme),
             ],
           ),
           const SizedBox(height: 20),
@@ -523,14 +595,7 @@ class _AioHomeState extends State<AioHome> {
               trailing: const Icon(Icons.refresh),
               onTap: _refresh,
             ),
-          AioSection(
-            'Tiện ích',
-            action: IconButton(
-              tooltip: 'Đồng hồ, thời tiết và báo thức',
-              onPressed: () => _openTool(_Tool.clock),
-              icon: const Icon(Icons.access_time_rounded),
-            ),
-          ),
+          const AioSection('Tiện ích'),
           Card(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -574,68 +639,30 @@ class _AioHomeState extends State<AioHome> {
               ),
             ),
           ),
-          if (!widget.account.user.isGuest)
-            DayCard(_day, () => _openTool(_Tool.clock)),
-          if (entries != null && entries.isNotEmpty && !_hidden) ...[
-            AioSection(
-              'Chi gần đây',
-              action: TextButton(
-                onPressed: () => _openTool(_Tool.expenses),
-                child: const Text('Xem tất cả'),
-              ),
-            ),
+          if (user.isAdmin) ...[
+            const SizedBox(height: 12),
             Card(
-              child: Column(
-                children: [
-                  for (final expense in entries.take(3)) _recent(expense),
-                ],
+              child: ListTile(
+                leading: const AioIcon(Icons.admin_panel_settings_outlined),
+                title: const Text('Quản trị'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openTool(_Tool.admin),
               ),
             ),
           ],
-          if (widget.account.user.isGuest)
-            DayCard(_day, () => _openTool(_Tool.clock)),
         ],
       ),
     );
   }
 
-  Widget _recent(Expense entry) {
-    final category = _categories.firstWhere(
-      (c) => c == entry.category,
-      orElse: () => entry.category,
-    );
-    final theme = Theme.of(context);
-    final amount = Text(
-      vnd(entry.amountVnd),
-      style: theme.textTheme.titleSmall,
-    );
-    final stacked =
-        MediaQuery.sizeOf(context).width < 360 ||
-        MediaQuery.textScalerOf(context).scale(14) > 17;
-    return ListTile(
-      onTap: _failed ? null : () => _editExpense(entry),
-      leading: AioIcon(category.icon, color: category.color),
-      title: Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [Text(dateLabel(entry.date)), if (stacked) amount],
-      ),
-      trailing: stacked
-          ? null
-          : ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * .34,
-              ),
-              child: FittedBox(fit: BoxFit.scaleDown, child: amount),
-            ),
-    );
-  }
-
   Widget _search() {
     final matches = _tools.where(
-      (tool) => searchText(
-        tool == _Tool.clock ? 'Đồng hồ thời tiết báo thức' : tool.label,
-      ).contains(_query),
+      (tool) => searchText(switch (tool) {
+        _Tool.clock => 'Đồng hồ báo thức',
+        _Tool.weather => 'Thời tiết dự báo nhiệt độ',
+        _Tool.music => 'Nhạc và video YouTube MP3 MP4',
+        _ => tool.label,
+      }).contains(_query),
     );
     return ListView(
       padding: AioStyle.content,

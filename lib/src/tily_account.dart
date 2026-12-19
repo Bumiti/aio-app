@@ -61,6 +61,11 @@ class TiLyUser {
   };
 }
 
+class MediaRefusal implements Exception {
+  const MediaRefusal(this.message);
+  final String message;
+}
+
 class TiLyAccountError implements Exception {
   const TiLyAccountError(this.status);
   final int status;
@@ -256,11 +261,18 @@ class TiLyAccountClient {
                     as String?;
           } catch (_) {}
         }
+        final refusal = switch (reason) {
+          'restricted' => 'Video bị giới hạn quyền truy cập.',
+          'denied' => 'YouTube không cho máy chủ tải tệp này.',
+          'verification' => 'YouTube yêu cầu xác minh trên máy chủ. Bạn vẫn có thể mở video trong YouTube.',
+          'throttled' =>
+            'YouTube đang giới hạn lượt tải từ máy chủ. Hãy thử lại sau.',
+          _ => null,
+        };
+        if (refusal != null) throw MediaRefusal(refusal);
         throw FormatException(switch (response.statusCode) {
           401 => 'Phiên đã hết. Hãy đăng nhập lại.',
           422 => switch (reason) {
-            'restricted' =>
-              'YouTube từ chối tải. Chọn video cho phép tải hoặc nhập tệp MP3.',
             'converter' => 'Máy chủ chưa chuyển đổi được tệp. Kiểm tra FFmpeg.',
             'timeout' => 'Kết nối YouTube quá lâu. Thử lại sau.',
             'limit' => 'Tệp vượt giới hạn tải.',

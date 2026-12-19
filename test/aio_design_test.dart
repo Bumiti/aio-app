@@ -53,6 +53,21 @@ class _EmptyFiles extends TiLyFileStore {
 class _Catalogue extends TiLyAccountClient {
   const _Catalogue();
   @override
+  Future<Map<String, dynamic>> youtubePreview(String id) async => {
+    'title': 'Bài thử',
+  };
+  @override
+  Future<void> downloadMedia(
+    String format,
+    String id,
+    Future<void> Function(Stream<List<int>>) save,
+  ) async {
+    expect(id, 'T0sHaz4H9MQ');
+    expect(format, 'mp3');
+    throw const MediaRefusal('YouTube không cho máy chủ tải tệp này.');
+  }
+
+  @override
   Future<Map<String, dynamic>> space(String circle) async {
     final id = _account.user.id;
     final today = DateTime.now().toIso8601String().substring(0, 10);
@@ -222,6 +237,11 @@ void main() {
       expect(find.text(vnd(25500)), findsWidgets);
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
+      expect(find.text('Ăn trưa'), findsNothing);
+      expect(find.text('Chi gần đây'), findsNothing);
+      await tester.ensureVisible(find.text('Chi tiêu'));
+      await tester.tap(find.text('Chi tiêu'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Ăn trưa'),
         140,
@@ -231,6 +251,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sửa khoản chi'), findsOneWidget);
       await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       store.fail = true;
       final refresh = tester
@@ -362,6 +384,12 @@ void main() {
         ),
       );
       expect(find.text(vnd(446000)), findsOneWidget);
+      expect(find.text('Chi gần đây'), findsNothing);
+      expect(find.byType(WeatherPanel), findsNothing);
+      await tester.tap(find.byTooltip('Đăng xuất'));
+      await capture('signout');
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Thông báo'));
       await capture('notices');
       await tester.tap(find.text('1 thư chưa đọc'));
@@ -528,10 +556,24 @@ void main() {
             },
         ],
       };
-      await show('weather', DayTools(clock));
+      await show('clock', ClockPage(clock));
+      await show('weather', WeatherPage(clock));
       await show('forecast', WeatherDetails(clock.report!));
       clock.dispose();
       await show('music', const TiLyMusic(session: _account));
+      await tester.tap(find.text('Tải MP3 / MP4'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField),
+        'https://www.youtube.com/watch?v=T0sHaz4H9MQ&list=RDT0sHaz4H9MQ&start_radio=1',
+      );
+      await tester.tap(find.text('Tải'));
+      await capture('media-error');
+      expect(find.text('Mở YouTube'), findsOneWidget);
+      expect(find.text('Nhập tệp có sẵn'), findsOneWidget);
+      await tester.tap(find.text('Đóng'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã lưu tệp vào máy.'), findsNothing);
       await show('files', TiLyFiles(user: _account.user, store: _EmptyFiles()));
       final screen = tester.element(find.byType(TiLyFiles));
       await tester.runAsync(
