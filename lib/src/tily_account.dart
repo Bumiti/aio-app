@@ -114,7 +114,9 @@ class TiLyAccountClient {
       )..followRedirects = false;
       if (web) request.headers['X-Bumiti-Web'] = '1';
       if (expectedUser != null &&
-          (path.startsWith('daily/') || path.startsWith('circles'))) {
+          (path.startsWith('daily/') ||
+              path.startsWith('circles') ||
+              path == 'usage')) {
         request.headers['X-Aio-User'] = expectedUser!;
       }
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
@@ -125,7 +127,7 @@ class TiLyAccountClient {
       final response = await client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 90));
+          .timeout(Duration(seconds: path == 'usage' ? 10 : 90));
       if (response.statusCode < 200 || response.statusCode > 299) {
         if (response.statusCode == 401 && path != 'login') onExpired?.call();
         throw TiLyAccountError(response.statusCode);
@@ -194,6 +196,35 @@ class TiLyAccountClient {
   )) as List;
   Future<Map<String, dynamic>> activity() async =>
       await _send('GET', 'admin/activity') as Map<String, dynamic>;
+
+  Future<void> reportUsage(Map<String, dynamic> visit) async {
+    await _send('POST', 'usage', visit);
+  }
+
+  Future<void> deleteUsage() async {
+    await _send('DELETE', 'usage');
+  }
+
+  Future<Map<String, dynamic>> usageSummary(int days) async =>
+      await _send('GET', 'admin/usage?days=$days') as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> usageHistory(
+    int days, {
+    String? user,
+    String? feature,
+    int? before,
+  }) async {
+    final uri = Uri(
+      path: 'admin/usage/history',
+      queryParameters: {
+        'days': '$days',
+        'user': ?user,
+        'feature': ?feature,
+        if (before != null) 'before': '$before',
+      },
+    );
+    return await _send('GET', uri.toString()) as Map<String, dynamic>;
+  }
 
   Future<TiLySession> login(
     String username,

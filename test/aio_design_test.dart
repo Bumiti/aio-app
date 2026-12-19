@@ -14,6 +14,8 @@ import 'package:bumiti_expenses/src/expense_settings.dart';
 import 'package:bumiti_expenses/src/expense_store.dart';
 import 'package:bumiti_expenses/src/tily_account.dart';
 import 'package:bumiti_expenses/src/tily_admin.dart';
+import 'package:bumiti_expenses/src/admin_monitor.dart';
+import 'package:bumiti_expenses/src/usage_sharing.dart';
 import 'package:bumiti_expenses/src/connections.dart';
 import 'package:bumiti_expenses/src/email_access.dart';
 import 'package:bumiti_expenses/src/day_tools.dart';
@@ -205,7 +207,76 @@ class _Catalogue extends TiLyAccountClient {
     ],
   };
   @override
+  Future<Map<String, dynamic>> usageSummary(int days) async => {
+    'users': [
+      {
+        'id': 'first',
+        'username': 'Minh',
+        'at': '2026-12-19T15:30:00',
+        'visits': 24,
+        'unique': 4,
+      },
+      {
+        'id': 'second',
+        'username': 'An',
+        'at': '2026-12-19T13:20:00',
+        'visits': 12,
+        'unique': 2,
+      },
+      {'id': 'third', 'username': 'Lan', 'at': null, 'visits': 0, 'unique': 0},
+    ],
+    'features': [
+      {
+        'feature': 'expenses',
+        'visits': 19,
+        'unique': 2,
+        'at': '2026-12-19T15:30:00',
+      },
+      {
+        'feature': 'water',
+        'visits': 11,
+        'unique': 2,
+        'at': '2026-12-19T13:20:00',
+      },
+      {
+        'feature': 'clock',
+        'visits': 4,
+        'unique': 1,
+        'at': '2026-12-19T12:40:00',
+      },
+      {
+        'feature': 'notes',
+        'visits': 2,
+        'unique': 1,
+        'at': '2026-12-18T18:00:00',
+      },
+    ],
+  };
+  @override
+  Future<Map<String, dynamic>> usageHistory(
+    int days, {
+    String? user,
+    String? feature,
+    int? before,
+  }) async => {
+    'events': [
+      for (final id in [3, 2, 1])
+        {
+          'id': id,
+          'at': '2026-12-19T15:0$id:00',
+          'username': 'Minh',
+          'feature': feature ?? ['clock', 'water', 'expenses'][id - 1],
+          'device': 'Điện thoại thử nghiệm · Android 15',
+          'country': 'VN',
+          'region': 'Đà Nẵng',
+          'ip': '192.0.2.42',
+        },
+    ],
+    'more': false,
+  };
+  @override
   Future<List<TiLyUser>> users() async => [
+    _admin.user,
     _account.user,
     const TiLyUser('mock', 'LyLy', 'member', true),
     const TiLyUser('sample', 'Guest', 'guest', false),
@@ -214,8 +285,12 @@ class _Catalogue extends TiLyAccountClient {
   Future<List<ExpenseCategory>> categories() async => [];
 }
 
-const _account = TiLySession(
+const _admin = TiLySession(
   TiLyUser('00000000-0000-0000-0000-000000000001', 'Admin', 'admin', true),
+  _Catalogue(),
+);
+const _account = TiLySession(
+  TiLyUser('00000000-0000-0000-0000-000000000002', 'Minh', 'member', true),
   _Catalogue(),
 );
 
@@ -459,7 +534,7 @@ void main() {
       expect(find.text('Chi tiêu'), findsNothing);
       await tester.tap(find.text('Cá nhân'));
       await capture('personal');
-      expect(find.text('Quản trị'), findsOneWidget);
+      expect(find.text('Quản trị'), findsNothing);
       await tester.ensureVisible(find.text('Đăng xuất'));
       await tester.tap(find.text('Đăng xuất'));
       await capture('signout');
@@ -546,7 +621,30 @@ void main() {
       );
       await show('profile', TiLyProfile(session: _account, onSaved: (_) {}));
       await show('vault', const TiLyVault(session: _account));
-      await show('admin', const TiLyAdmin(session: _account));
+      await show('admin', const TiLyAdmin(session: _admin));
+      await show(
+        'monitor',
+        AdminMonitor(
+          session: _admin,
+          preferences: prefs,
+          onSignOut: () async {},
+        ),
+      );
+      expect(find.text('Home'), findsNothing);
+      await tester.tap(find.text('Tính năng'));
+      await capture('feature-stats');
+      await tester.ensureVisible(find.text('Chi tiêu'));
+      await tester.tap(find.text('Chi tiêu'));
+      await capture('history');
+      expect(find.text('Đà Nẵng · VN'), findsWidgets);
+      expect(find.text('192.0.2.42'), findsNothing);
+      await tester.tap(find.text('Địa chỉ IP').first);
+      await tester.pumpAndSettle();
+      expect(find.text('192.0.2.42'), findsOneWidget);
+      await show(
+        'sharing',
+        const Scaffold(body: UsageDialog(first: true, region: null)),
+      );
       await show('activity', const ActivityView(_Catalogue()));
       await tester.tap(find.text('Log API'));
       await capture('api');

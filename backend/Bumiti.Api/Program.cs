@@ -51,6 +51,8 @@ builder.Services.AddHttpClient("mail", c =>
 }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() =>
     new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton(accounts);
+builder.Services.AddSingleton(dataSource);
+builder.Services.AddHostedService<UsageExpiry>();
 builder.Services.AddSingleton<YouTubeAudio>();
 builder.Services.AddSingleton<MediaConverter>();
 builder.Services.AddHttpClient("converter").RemoveAllLoggers()
@@ -96,6 +98,7 @@ await db.Init();
 if (!await accounts.HasActiveAdmin())
     throw new InvalidOperationException("Provision an active All in one administrator before starting the service.");
 await Community.Initialize(dataSource);
+await UsageMonitor.Initialize(dataSource);
 var app = builder.Build();
 app.UseExceptionHandler(exceptionApp => exceptionApp.Run(context =>
     Results.Problem(statusCode: 500, title: "Không xử lý được yêu cầu.").ExecuteAsync(context)));
@@ -105,6 +108,7 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
 });
 ActivityLog.Install(app);
+UsageMonitor.Map(app, accounts, dataSource);
 app.UseRateLimiter();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 AccountEndpoints.Map(app, accounts, db);

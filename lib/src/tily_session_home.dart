@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'aio_home.dart';
+import 'admin_monitor.dart';
 import 'aio_ui.dart';
 import 'app_preferences.dart';
 import 'cloud_expense_store.dart';
@@ -70,7 +71,9 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
       expectedUser: session.user.id,
       onExpired: _expire,
     );
-    final store = kIsWeb
+    final store = session.user.isAdmin
+        ? null
+        : kIsWeb
         ? CloudExpenseStore.web(onExpired: _expire)
         : CloudExpenseStore(
             CloudConnection(client.url!, client.token!),
@@ -138,7 +141,7 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
     try {
       final user = await session.client.me();
       if (identical(_session, session)) {
-        if (user.id != session.user.id) {
+        if (user.id != session.user.id || user.role != session.user.role) {
           _expire();
         } else {
           _updateUser(user);
@@ -193,6 +196,14 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
           );
           if (mounted) _start(TiLySession(user, session.client));
         },
+      );
+    }
+    if (session.user.isAdmin) {
+      return AdminMonitor(
+        key: ValueKey(session.user.id),
+        session: session,
+        preferences: widget.preferences,
+        onSignOut: _signOut,
       );
     }
     return AioHome(

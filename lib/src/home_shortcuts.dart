@@ -3,10 +3,7 @@ part of 'aio_home.dart';
 const _homeSize = 9;
 
 List<_Tool> _pinned(Iterable<_Tool> tools, List<String> order) {
-  final allowed = {
-    for (final tool in tools)
-      if (tool != _Tool.admin) tool.name: tool,
-  };
+  final allowed = {for (final tool in tools) tool.name: tool};
   return <_Tool>{
     for (final name in order)
       if (allowed.containsKey(name)) allowed[name]!,

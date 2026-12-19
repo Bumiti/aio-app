@@ -31,7 +31,9 @@ class TiLyAdmin extends StatefulWidget {
 class _TiLyAdminState extends State<TiLyAdmin> {
   late Future<List<TiLyUser>> _users = widget.session.client.users();
 
-  void _reload() => setState(() => _users = widget.session.client.users());
+  void _reload() => setState(() {
+    _users = widget.session.client.users();
+  });
 
   Future<void> _edit([TiLyUser? user]) async {
     final saved = await showDialog<bool>(

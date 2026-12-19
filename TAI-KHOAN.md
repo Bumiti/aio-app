@@ -1,6 +1,6 @@
 # Tài khoản All in one
 
-All in one yêu cầu đăng nhập ngay khi mở app. Android và iOS lưu phiên trên thiết bị khi chọn lưu đăng nhập. Web dùng cookie HttpOnly. Điện thoại tự kết nối máy chủ mặc định. Chỉ Admin được đổi địa chỉ tại **Cá nhân → Quản trị → Cài đặt máy chủ**. Địa chỉ mới áp dụng cho lần đăng nhập sau trên thiết bị đó. Có thể chọn **Dùng mặc định** rồi **Áp dụng** để khôi phục.
+All in one yêu cầu đăng nhập ngay khi mở app. Android và iOS lưu phiên trên thiết bị khi chọn lưu đăng nhập. Web dùng cookie HttpOnly. Điện thoại tự kết nối máy chủ mặc định. Chỉ Admin được đổi địa chỉ tại **Giám sát → ⋮ → Quản trị tài khoản → Cài đặt máy chủ**. Địa chỉ mới áp dụng cho lần đăng nhập sau trên thiết bị đó. Có thể chọn **Dùng mặc định** rồi **Áp dụng** để khôi phục.
 
 | Tài khoản | Vai trò ban đầu |
 | --- | --- |
@@ -40,7 +40,7 @@ Trên Render có thể đặt các biến này trước khi triển khai, rồi 
 | --- | --- | --- | --- |
 | Bumiti | Bumiti | Có | Không |
 | LyLy | Em bé | Có | Không |
-| Admin | Riêng | Có | Có |
+| Admin | Ẩn trong giao diện giám sát | Ẩn | Có |
 | Thành viên đăng ký mới | Riêng | Có | Không |
 | Guest | Riêng | Không | Không |
 
@@ -53,3 +53,13 @@ Mỗi mã có 8 chữ số, dùng một lần trong 10 phút, tối đa 5 lần 
 **Quản trị → Hoạt động và log API** ghi nhận người dùng có yêu cầu xác thực trong 5 phút vừa qua và 500 yêu cầu gần nhất theo từng tiến trình. Dữ liệu mất khi khởi động lại. Bấm tải lại để cập nhật. Log hiển thị mẫu đường dẫn, thời gian, phương thức, mã phản hồi, thời lượng và tài khoản nếu xác định được. Không lưu nội dung yêu cầu, tham số truy vấn hoặc thông tin đăng nhập vào màn hình này.
 
 Kho mật khẩu lưu tên miền, tên tài khoản và mật khẩu trên thiết bị theo tài khoản. Mở khóa bằng mật khẩu All in one. Không đưa nội dung kho vào các liên kết.
+
+## Dữ liệu dùng thử
+
+Từ 2.1.0, thành viên có thể đồng ý hoặc từ chối khi app hỏi. Cả hai lựa chọn đều cho phép dùng các tiện ích. Cài đặt lưu riêng cho tài khoản trên từng thiết bị và máy chủ. Trong **Cá nhân → Dữ liệu dùng thử**, chọn **Tắt chia sẻ** để ngừng gửi từ máy này. **Tắt và xóa lịch sử dùng thử** còn xóa các lượt mở của tài khoản trên máy chủ. Nếu đã bật trên các thiết bị khác, hãy tắt ở từng máy. Guest và Admin không gửi lượt mở.
+
+Khi bật, Admin xem được tên tài khoản, thời điểm, tên tiện ích được mở, thiết bị, IP và mã quốc gia nếu có. Android gửi hãng, model và phiên bản hệ điều hành. Web chỉ nêu nền tảng. Tỉnh/thành có thể để trống, nhập tay hoặc nhờ Android điền một lần bằng vị trí gần đúng. Android có thể dùng dịch vụ tra cứu địa chỉ của hệ thống. App chỉ gửi nội dung ô tỉnh/thành cho máy chủ All in one khi người dùng đồng ý. Không nhập địa chỉ nhà. IP và quốc gia phụ thuộc mạng hoặc proxy và có thể sai.
+
+Dashboard đếm các lượt mở từ Home, Tìm kiếm và các lối tắt đã tích hợp, gồm mở Home khi khởi tạo phiên đã đồng ý. Số người là số tài khoản khác nhau. Số 0 có thể do chưa chia sẻ hoặc mất mạng. Không suy ra thời gian sử dụng hay số giao dịch từ lượt mở. Chọn **24 giờ**, **7 ngày** hoặc **30 ngày** gần nhất. Chỉ Admin có thể xem lịch sử. Mặc định IP được thu gọn.
+
+Backend tự khởi tạo bảng PostgreSQL `aio_usage`. Truy vấn chỉ trả về tối đa 30 ngày. Máy chủ dọn bản ghi cũ khi khởi động và mỗi giờ khi đang chạy. Không lưu tọa độ, nội dung biểu mẫu, mật khẩu hay mã nhận dạng phần cứng trong bảng này. Nhật ký vận hành API ở trên độc lập với tùy chọn chia sẻ.

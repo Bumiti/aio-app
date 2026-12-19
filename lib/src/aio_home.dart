@@ -20,7 +20,7 @@ import 'expense_settings.dart';
 import 'expense_store.dart';
 import 'search_text.dart';
 import 'tily_account.dart';
-import 'tily_admin.dart';
+import 'usage_sharing.dart';
 import 'tily_files.dart';
 import 'tily_music.dart';
 import 'tily_profile.dart';
@@ -42,8 +42,7 @@ enum _Tool {
   clock('Đồng hồ', Icons.schedule_rounded, Color(0xff4560a3)),
   water('Uống nước', Icons.water_drop_outlined, Color(0xff127699)),
   notes('Ghi chú', Icons.sticky_note_2_outlined, Color(0xff995810)),
-  tasks('Việc cần làm', Icons.task_alt_rounded, Color(0xff17785b)),
-  admin('Quản trị', Icons.admin_panel_settings_outlined, Color(0xff545eb2));
+  tasks('Việc cần làm', Icons.task_alt_rounded, Color(0xff17785b));
 
   const _Tool(this.label, this.icon, this.color);
   final String label;
@@ -106,6 +105,14 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
       ),
     );
   }, client: widget.account.client);
+  late UsageSharing _usage;
+  void _startSharing() {
+    final sharing = _usage = UsageSharing(widget.account);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(sharing, _usage)) sharing.start(context);
+    });
+  }
+
   int _tab = 0;
   bool _hidden = false;
   late ExpenseFeed _feed;
@@ -119,6 +126,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _usage.dispose();
     _water.dispose();
     _day.dispose();
     _feed.dispose();
@@ -129,6 +137,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
   Future<void> _refresh() => _feed.refresh();
 
   Future<void> _editExpense() async {
+    _usage.open('addExpense');
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final date = await Navigator.of(context).push<DateTime>(
       MaterialPageRoute(
@@ -155,6 +164,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _startSharing();
     _day = _newDay();
     _water = _newWater();
     _loadOrder();
@@ -172,6 +182,8 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
     if (oldWidget.account.user.id != widget.account.user.id ||
         oldWidget.account.client.url != widget.account.client.url ||
         oldWidget.preferences != widget.preferences) {
+      _usage.dispose();
+      _startSharing();
       _loadOrder();
       _tab = 0;
       _query = '';
@@ -195,13 +207,13 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
         (tool != _Tool.connections ||
             (!widget.account.user.isGuest &&
                 widget.account.user.personalLedger)) &&
-        (tool != _Tool.admin || widget.account.user.isAdmin) &&
         (tool != _Tool.vault || !kIsWeb),
   );
 
   bool get _social =>
       widget.account.user.personalLedger && !widget.account.user.isGuest;
   Future<void> _qr({bool scan = false}) async {
+    _usage.open('qr');
     final user = await Navigator.push<String>(
       context,
       MaterialPageRoute(
@@ -226,39 +238,38 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
         .push(MaterialPageRoute<void>(builder: (_) => scoped));
   }
 
-  void _openTool(_Tool tool) => _open(switch (tool) {
-    _Tool.expenses || _Tool.calendar => ExpenseHome(
-      feed: _feed,
-      store: widget.store,
-      preferences: widget.preferences,
-      account: widget.account,
-      onSignOut: widget.onSignOut,
-      onProfileSaved: widget.onProfileSaved,
-      startInCalendar: tool == _Tool.calendar ? true : null,
-    ),
-    _Tool.categories => ExpenseCategories(
-      initial: _categories,
-      client: widget.account.client,
-      onChanged: _setCategories,
-    ),
-    _Tool.music => TiLyMusic(session: widget.account),
-    _Tool.files => TiLyFiles(user: widget.account.user),
-    _Tool.vault => TiLyVault(session: widget.account),
-    _Tool.clock => ClockPage(_day),
-    _Tool.weather => WeatherPage(_day),
-    _Tool.connections => Connections(widget.account, reminders: _water),
-    _Tool.water => DailyPage(
-      widget.account,
-      DailyKind.water,
-      reminders: _water,
-    ),
-    _Tool.notes => DailyPage(widget.account, DailyKind.notes),
-    _Tool.tasks => DailyPage(widget.account, DailyKind.tasks),
-    _Tool.admin => TiLyAdmin(
-      session: widget.account,
-      preferences: widget.preferences,
-    ),
-  });
+  void _openTool(_Tool tool) {
+    _usage.open(tool.name);
+    _open(switch (tool) {
+      _Tool.expenses || _Tool.calendar => ExpenseHome(
+        feed: _feed,
+        store: widget.store,
+        preferences: widget.preferences,
+        account: widget.account,
+        onSignOut: widget.onSignOut,
+        onProfileSaved: widget.onProfileSaved,
+        startInCalendar: tool == _Tool.calendar ? true : null,
+      ),
+      _Tool.categories => ExpenseCategories(
+        initial: _categories,
+        client: widget.account.client,
+        onChanged: _setCategories,
+      ),
+      _Tool.music => TiLyMusic(session: widget.account),
+      _Tool.files => TiLyFiles(user: widget.account.user),
+      _Tool.vault => TiLyVault(session: widget.account),
+      _Tool.clock => ClockPage(_day),
+      _Tool.weather => WeatherPage(_day),
+      _Tool.connections => Connections(widget.account, reminders: _water),
+      _Tool.water => DailyPage(
+        widget.account,
+        DailyKind.water,
+        reminders: _water,
+      ),
+      _Tool.notes => DailyPage(widget.account, DailyKind.notes),
+      _Tool.tasks => DailyPage(widget.account, DailyKind.tasks),
+    });
+  }
 
   void _settings() => _open(
     Scaffold(
@@ -370,16 +381,17 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
                           trailing: const Icon(Icons.chevron_right),
                           leading: const Icon(Icons.settings_outlined),
                           title: const Text('Cài đặt'),
-                          onTap: _settings,
+                          onTap: () {
+                            _usage.open('settings');
+                            _settings();
+                          },
                         ),
-                        if (user.isAdmin)
+                        if (_usage.eligible)
                           ListTile(
-                            leading: const Icon(
-                              Icons.admin_panel_settings_outlined,
-                            ),
-                            title: const Text('Quản trị'),
+                            leading: const Icon(Icons.privacy_tip_outlined),
+                            title: const Text('Dữ liệu dùng thử'),
                             trailing: const Icon(Icons.chevron_right),
-                            onTap: () => _openTool(_Tool.admin),
+                            onTap: () => _usage.settings(context),
                           ),
                       ],
                     ),
@@ -405,6 +417,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
         height: MediaQuery.sizeOf(context).height < 500 ? 58 : null,
         selectedIndex: _tab,
         onDestinationSelected: (tab) {
+          if (tab != _tab) _usage.open(['home', 'search', 'profile'][tab]);
           setState(() {
             FocusManager.instance.primaryFocus?.unfocus();
             _searchText.clear();
@@ -482,7 +495,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (_) => _ShortcutEditor(
           initial: _shortcuts,
-          available: _tools.where((t) => t != _Tool.admin).toList(),
+          available: _tools.toList(),
           save: (tools) =>
               prefs.saveHomeOrder(owner, [for (final t in tools) t.name]),
         ),
@@ -531,6 +544,7 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
     if (choice == 'scan' || choice == 'code') {
       await _qr(scan: choice == 'scan');
     } else {
+      _usage.open('connections');
       await _open(
         Connections(
           widget.account,
@@ -564,7 +578,10 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
         IconButton(
           tooltip: 'Mở hồ sơ',
           padding: EdgeInsets.zero,
-          onPressed: () => setState(() => _tab = 2),
+          onPressed: () {
+            _usage.open('profile');
+            setState(() => _tab = 2);
+          },
           icon: CircleAvatar(
             radius: 23,
             backgroundColor: colors.primaryContainer,
@@ -615,7 +632,10 @@ class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
           _failed
               ? Icons.notifications_active_outlined
               : Icons.notifications_none_rounded,
-          _notifications,
+          () {
+            _usage.open('notices');
+            _notifications();
+          },
         ),
       ],
     );

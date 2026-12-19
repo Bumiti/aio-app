@@ -1,7 +1,7 @@
 name: bumiti_expenses
 description: All in one · Chi tiêu và tiện ích.
 publish_to: none
-version: 2.0.5+14
+version: 2.1.0+15
 
 environment:
   sdk: ^3.14.0

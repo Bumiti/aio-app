@@ -20,7 +20,8 @@ Dùng sáu màu chủ đạo ở `tilyPalette` và hai chế độ sáng, tối.
 
 ## Điều hướng và quyền
 
-- Thanh dưới chỉ có ở Home, Tìm kiếm và Cá nhân. Tìm kiếm hỗ trợ tiếng Việt không dấu.
+- Thành viên và Guest có thanh dưới gồm Home, Tìm kiếm và Cá nhân. Tìm kiếm hỗ trợ tiếng Việt không dấu.
+- Admin mở thẳng Giám sát, với Người dùng, Tính năng và Log API. Không khởi tạo sổ cá nhân ở màn này. Đưa quản trị tài khoản, cấu hình máy chủ và đăng xuất vào menu quản trị. Kiểm tra cả đổi kỳ thống kê và mở lịch sử theo từng đối tượng.
 - Chi tiêu dùng hai lựa chọn Danh sách và Lịch. Mở menu bên phải để đổi sổ và xem cài đặt. Luôn cho phép quay về trang trước.
 - Home giữ tổng tháng và nút ghi nhanh. Nút mắt ẩn số tiền trong phiên. Cạnh tên chỉ có Thêm liên kết và Thông báo. Guest chỉ thấy chuông. Quét QR nằm trong Thêm liên kết. Thanh dưới có Home, Tìm kiếm và Cá nhân. Vào Cá nhân để mở Cài đặt hoặc xác nhận đăng xuất.
 - Home không cuộn. Lưới 3×3 luôn có chín tiện ích theo quyền của tài khoản. Dùng Sắp xếp hoặc nhấn giữ một ô để đổi thứ tự, thay tiện ích và khôi phục mặc định. Lưu bố cục riêng theo máy chủ và tài khoản trên thiết bị. Tìm kiếm vẫn mở được các mục chưa ghim.

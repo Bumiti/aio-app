@@ -62,7 +62,7 @@ Trước khi mở app, kiểm tra `https://<service>.onrender.com/health` trả 
 
 ## 4. Kết nối điện thoại
 
-Mở All in one rồi nhập tài khoản và mật khẩu được cấp. Máy chủ mặc định lấy từ `TILY_API_URL` khi build hoặc dùng Render nếu không cấu hình. Trên điện thoại, chỉ Admin được chọn địa chỉ HTTPS khác tại **Cá nhân → Quản trị → Cài đặt máy chủ**. Thay đổi có hiệu lực từ lần đăng nhập sau trên thiết bị đó. Địa chỉ cũ từng nhập trước khi đăng nhập sẽ được bỏ qua. Để nhận khoản mới từ máy kia, kéo danh sách trong Chi tiêu xuống hoặc chạm nút tải lại ở Home.
+Mở All in one rồi nhập tài khoản và mật khẩu được cấp. Máy chủ mặc định lấy từ `TILY_API_URL` khi build hoặc dùng Render nếu không cấu hình. Trên điện thoại, chỉ Admin được chọn địa chỉ HTTPS khác tại **Giám sát → ⋮ → Quản trị tài khoản → Cài đặt máy chủ**. Thay đổi có hiệu lực từ lần đăng nhập sau trên thiết bị đó. Địa chỉ cũ từng nhập trước khi đăng nhập sẽ được bỏ qua. Để nhận khoản mới từ máy kia, kéo danh sách trong Chi tiêu xuống hoặc chạm nút tải lại ở Home.
 
 Dữ liệu chi tiêu lưu trên máy chủ. Khoản chi cũ từng lưu riêng trong SQLite vẫn nằm trên điện thoại. All in one mở sổ máy chủ sau khi đăng nhập.
 

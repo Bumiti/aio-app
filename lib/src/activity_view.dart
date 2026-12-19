@@ -4,7 +4,8 @@ import 'aio_ui.dart';
 import 'tily_account.dart';
 
 class ActivityView extends StatefulWidget {
-  const ActivityView(this.client, {super.key});
+  const ActivityView(this.client, {super.key, this.showLogs = false});
+  final bool showLogs;
   final TiLyAccountClient client;
   @override
   State<ActivityView> createState() => _ActivityViewState();
@@ -12,13 +13,16 @@ class ActivityView extends StatefulWidget {
 
 class _ActivityViewState extends State<ActivityView> {
   late Future<Map<String, dynamic>> snapshot = widget.client.activity();
-  void reload() => setState(() => snapshot = widget.client.activity());
+  void reload() => setState(() {
+    snapshot = widget.client.activity();
+  });
   bool errors = false;
   String time(String value) =>
       DateTime.parse(value).toLocal().toString().substring(0, 19);
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: 2,
+    initialIndex: widget.showLogs ? 1 : 0,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Giám sát'),

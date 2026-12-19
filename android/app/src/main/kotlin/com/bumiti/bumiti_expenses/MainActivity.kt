@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Build
+import android.location.Geocoder
+import android.telephony.TelephonyManager
+import java.util.Locale
 import android.os.PersistableBundle
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -17,6 +20,38 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         TiLyUpdateInstaller(this).register(flutterEngine.dartExecutor.binaryMessenger)
         folders.register(flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "aio/usage")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "device" -> {
+                        val country = runCatching {
+                            getSystemService(TelephonyManager::class.java)?.networkCountryIso
+                        }.getOrNull().orEmpty().uppercase(Locale.ROOT)
+                        result.success(mapOf(
+                            "device" to "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
+                            "country" to country
+                        ))
+                    }
+                    "region" -> {
+                        val lat = call.argument<Double>("latitude")
+                        val lon = call.argument<Double>("longitude")
+                        if (lat == null || lon == null || !Geocoder.isPresent()) {
+                            result.success(null)
+                        } else {
+                            // Only when the user explicitly asks to prefill their province.
+                            Thread {
+                                val province = runCatching {
+                                    @Suppress("DEPRECATION")
+                                    Geocoder(applicationContext, Locale.forLanguageTag("vi"))
+                                        .getFromLocation(lat, lon, 1)?.firstOrNull()?.adminArea
+                                }.getOrNull()
+                                runOnUiThread { if (!isDestroyed) result.success(province) }
+                            }.start()
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tily/private_clipboard")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
