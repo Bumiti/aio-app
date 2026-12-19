@@ -32,3 +32,15 @@ Không đưa khóa vào Flutter, Git hay log. Nếu máy chủ tải bị từ c
 - Chạy `node tool/check_spaces.mjs` với API cục bộ cổng 55597 trên **database thử nghiệm trống**, ba tài khoản khởi tạo cùng mật khẩu thử trong biến môi trường `AllInOne__InitialBumitPassword`. Script tạo và giải tán hai liên kết giả, đợi 61 giây để kiểm tra giao thư.
 - Kiểm tra bằng hai thiết bị thực tế các quyền camera, GPS, báo thức khi khóa màn hình, phát video và chia sẻ Excel. Trên iPhone web dùng HTTPS.
 - Bản web ghép vào Dockerfile được cố định theo tag và SHA-256. Khi phát hành cần cập nhật cả tệp web lẫn checksum rồi triển khai API tương ứng. Build tại máy không đổi trang đang chạy.
+
+## Sinh hoạt hằng ngày · 2.0.4
+
+Từ **Home**, chọn **Uống nước**, **Ghi chú** hoặc **Việc cần làm** để dùng riêng. Từ **Liên kết → chọn một cặp đã xác nhận → Đôi mình → Mỗi ngày bên nhau**, mở ba mục tương ứng cho cặp đó. Kiểm tra tên cặp hoặc dòng “Chỉ mình tôi” trước khi ghi.
+
+- **Uống nước** dùng một nhật ký cho mỗi tài khoản, dù mở từ Home hay Đôi mình. Ghi nhanh 150, 250, 500 ml hoặc lượng khác. Đổi mục tiêu, xóa lần ghi nhầm trong ngày và xem tổng 7 ngày. Ngày tính theo giờ Việt Nam. Giá trị 2.000 ml ban đầu là mẫu có thể sửa.
+- **Nhắc uống nước** đặt riêng trên thiết bị, mặc định tắt. Chọn giờ bắt đầu, giờ cuối và khoảng cách 1–4 giờ. Android và iOS cần quyền thông báo. Giờ nhắc theo máy và có thể trễ. Web cần giữ trang hoạt động. Sau khi thay đổi trên thiết bị khác, mở lại hoặc kéo làm mới màn Uống nước để cập nhật.
+- Khi đạt mục tiêu, app dừng nhắc trong ngày. Trên điện thoại, app đặt trước tối đa 48 lượt từ ngày mai, theo số ngày trọn vẹn. Với lịch 8–20 giờ cách nhau 2 giờ, máy sẽ có 6 ngày nhắc sẵn. Mở lại ứng dụng vào hôm sau để trở về chế độ lặp hằng ngày.
+- **Chia sẻ với…** mặc định tắt cho từng cặp. Bật để người kia xem tổng hôm nay và mục tiêu, không xem từng lần uống hoặc lịch sử. Gửi lời nhắc qua Thư tay sau 1 phút. Người kia tự quyết định lịch nhắc trên máy của họ.
+- **Ghi chú** hỗ trợ tìm không dấu. **Việc cần làm** chọn ngày và theo dõi số việc đã xong. Mục tạo từ Home luôn riêng tư. Trong cặp, cả hai xem được nội dung và đánh dấu việc chung, chỉ người tạo được sửa nội dung hoặc xóa. Dữ liệu chung bị xóa khi hủy liên kết, dữ liệu riêng được giữ. Kéo làm mới để thấy thay đổi của người kia.
+
+Các mục này cần API mới tương ứng. Máy chủ khởi tạo bảng khi chạy. Để kiểm tra, chỉ trỏ API về PostgreSQL tạm trống với ba tài khoản mẫu cùng mật khẩu thử và chạy tại 127.0.0.1 cổng 55597. Chạy `node tool/check_daily.mjs` với biến môi trường `AllInOne__InitialBumitPassword` khớp với tài khoản mẫu. Bài kiểm tra tạo, sửa và xóa dữ liệu thử.

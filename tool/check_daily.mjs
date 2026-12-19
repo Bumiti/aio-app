@@ -1,0 +1,80 @@
+// Run only against a fresh, disposable local API and PostgreSQL database.
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const base='http://127.0.0.1:55597/api/account/';
+const password=process.env.AllInOne__InitialBumitPassword;
+assert.ok(password);
+async function send(token,path,method='GET',body,expected=method==='GET'?200:204) {
+  const r=await fetch(base+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  assert.equal(r.status,expected,method+' '+path+' returned '+r.status);
+  if(expected===200)return r.json();
+}
+const login=async username=>(await send('','login','POST',{username,password},200)).token;
+const a=await login('Bumiti'), b=await login('LyLy'), c=await login('Admin');
+const other=(await send(b,'me')).id;
+for(const path of ['daily/cards','daily/water','circles']){
+  const r=await fetch(base+path,{headers:{Authorization:'Bearer '+a,'X-Aio-User':other}});
+  assert.equal(r.status,401);
+}
+async function invite(kind,who=b,username='LyLy'){
+  const name='test-'+randomUUID();
+  await send(a,'circles','POST',{kind,name,username});
+  const id=(await send(a,'circles')).find(p=>p.name===name).id;
+  await send(who,'daily/water?circle='+id,'GET',undefined,404);
+  await send(who,'circles/'+id,'PUT',{});
+  return id;
+}
+const pair=await invite('couple'), group=await invite('group');
+const shared='?circle='+pair, cards='daily/cards', water='daily/water';
+await send('',cards,'GET',undefined,401);
+await send(a,cards+'?circle='+group,'GET',undefined,404);
+await send(c,water+shared,'GET',undefined,404);
+const privatePath=cards+'/'+randomUUID(), note={text:'Riêng tư',revision:0};
+await send(a,privatePath,'PUT',note);
+assert.ok((await send(a,cards)).cards.some(n=>n.text===note.text));
+assert.equal((await send(b,cards)).cards.length,0);
+assert.equal((await send(a,cards+shared)).cards.length,0);
+await send(b,privatePath,'PUT',{...note,revision:1},409);
+await send(a,privatePath+shared,'PUT',{...note,revision:1},409);
+const task=cards+'/'+randomUUID();
+await send(a,task+shared,'PUT',{text:'Đi dạo',day:'2026-12-19',revision:0});
+await send(a,task+shared,'PUT',{text:'Lặp',revision:0},409);
+await send(b,task+'/done'+shared,'PUT',{done:true,revision:1});
+assert.equal((await send(a,cards+shared)).cards[0].done,true);
+await send(a,task+shared,'PUT',{text:'Cũ',day:'2026-12-19',revision:1},409);
+await send(b,task+shared+'&revision=2','DELETE',undefined,409);
+await send(a,task+shared+'&revision=2','DELETE');
+const sharedNote=cards+'/'+randomUUID();
+await send(a,sharedNote+shared,'PUT',note);
+await send(a,sharedNote+shared,'PUT',{text:'Ghi chú chung',revision:1});
+assert.equal((await send(b,cards+shared)).cards[0].text,'Ghi chú chung');
+await send(b,sharedNote+shared,'PUT',{text:'Thay',revision:2},409);
+const cup=water+'/'+randomUUID();
+await send(a,cup,'PUT',{ml:-1},400);
+await send(a,cup,'PUT',{ml:250});
+await send(a,cup,'PUT',{ml:250},409);
+await send(a,water+'/goal','PUT',{ml:1600});
+await send(b,cup+shared,'DELETE',undefined,409);
+const partner=async ()=>(await send(b,water+shared)).partner;
+assert.equal((await partner()).total,null);
+await send(a,water+'/share'+shared,'PUT',{enabled:true});
+const visible=await partner();
+const second=await invite('couple',c,'Admin');
+assert.equal((await send(c,water+'?circle='+second)).partner.total,null);
+assert.equal((await send(c,cards+'?circle='+second)).cards.length,0);
+await send(c,'circles/'+second,'DELETE');
+assert.equal(visible.total,250);
+assert.equal(visible.goal,1600);
+assert.equal(visible.glasses,undefined);
+assert.equal((await send(b,water+shared)).glasses.length,0);
+assert.equal((await send(a,water)).history[0].ml,250);
+await send(a,water+'/share'+shared,'PUT',{enabled:false});
+assert.equal((await partner()).total,null);
+await send(a,cup,'DELETE');
+await send(b,'circles/'+pair,'DELETE');
+await send(b,cards+shared,'GET',undefined,404);
+await send(a,water+shared,'GET',undefined,404);
+assert.ok((await send(a,cards)).cards.some(n=>n.text===note.text));
+await send(a,privatePath+'?revision=1','DELETE');
+await send(a,'circles/'+group,'DELETE');
+console.log('Daily OK: private and shared cards, revisions, tasks, hydration, opt-in, membership and unlink.');

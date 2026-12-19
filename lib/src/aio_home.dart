@@ -8,6 +8,8 @@ import 'app_preferences.dart';
 import 'circle_space.dart';
 import 'connections.dart';
 import 'day_tools.dart';
+import 'daily_page.dart';
+import 'water_reminders.dart';
 import 'expense.dart';
 import 'friend_qr.dart';
 import 'expense_categories.dart';
@@ -36,6 +38,9 @@ enum _Tool {
   connections('Liên kết', Icons.people_outline, Color(0xff236b68)),
   weather('Thời tiết', Icons.wb_sunny_outlined, Color(0xffa66105)),
   clock('Đồng hồ', Icons.schedule_rounded, Color(0xff4560a3)),
+  water('Uống nước', Icons.water_drop_outlined, Color(0xff127699)),
+  notes('Ghi chú', Icons.sticky_note_2_outlined, Color(0xff995810)),
+  tasks('Việc cần làm', Icons.task_alt_rounded, Color(0xff17785b)),
   admin('Quản trị', Icons.admin_panel_settings_outlined, Color(0xff545eb2));
 
   const _Tool(this.label, this.icon, this.color);
@@ -64,8 +69,21 @@ class AioHome extends StatefulWidget {
   State<AioHome> createState() => _AioHomeState();
 }
 
-class _AioHomeState extends State<AioHome> {
+class _AioHomeState extends State<AioHome> with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _water.newDay();
+  }
+
   late DayState _day;
+  late WaterReminders _water;
+  WaterReminders _newWater() => WaterReminders(widget.account.user.id, () {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nghỉ một chút và uống nước nhé!')),
+      );
+    }
+  })..restore();
   DayState _newDay() => DayState(widget.account.user.id, () {
     if (!mounted) return;
     SystemSound.play(SystemSoundType.alert);
@@ -95,6 +113,8 @@ class _AioHomeState extends State<AioHome> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _water.dispose();
     _day.dispose();
     _feed.dispose();
     _searchText.dispose();
@@ -129,7 +149,9 @@ class _AioHomeState extends State<AioHome> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _day = _newDay();
+    _water = _newWater();
     _startFeed();
   }
 
@@ -144,6 +166,8 @@ class _AioHomeState extends State<AioHome> {
     if (oldWidget.account.user.id != widget.account.user.id) {
       _day.dispose();
       _day = _newDay();
+      _water.dispose();
+      _water = _newWater();
     }
     if (!_feed.belongsTo(widget.store, widget.account)) {
       _feed.dispose();
@@ -170,7 +194,14 @@ class _AioHomeState extends State<AioHome> {
       ),
     );
     if (mounted && user != null) {
-      await _open(Connections(widget.account, inviting: true, recipient: user));
+      await _open(
+        Connections(
+          widget.account,
+          inviting: true,
+          recipient: user,
+          reminders: _water,
+        ),
+      );
     }
   }
 
@@ -200,7 +231,14 @@ class _AioHomeState extends State<AioHome> {
     _Tool.vault => TiLyVault(session: widget.account),
     _Tool.clock => ClockPage(_day),
     _Tool.weather => WeatherPage(_day),
-    _Tool.connections => Connections(widget.account),
+    _Tool.connections => Connections(widget.account, reminders: _water),
+    _Tool.water => DailyPage(
+      widget.account,
+      DailyKind.water,
+      reminders: _water,
+    ),
+    _Tool.notes => DailyPage(widget.account, DailyKind.notes),
+    _Tool.tasks => DailyPage(widget.account, DailyKind.tasks),
     _Tool.admin => TiLyAdmin(session: widget.account),
   });
 
@@ -241,7 +279,7 @@ class _AioHomeState extends State<AioHome> {
                 },
               ),
             if (_social)
-              _SocialNotices(widget.account)
+              _SocialNotices(widget.account, _water)
             else if (!_failed)
               const AioStateView(
                 'Chưa có thông báo mới',
@@ -435,7 +473,13 @@ class _AioHomeState extends State<AioHome> {
               action(
                 'Thêm liên kết',
                 Icons.person_add_alt_1_outlined,
-                () => _open(Connections(widget.account, inviting: true)),
+                () => _open(
+                  Connections(
+                    widget.account,
+                    inviting: true,
+                    reminders: _water,
+                  ),
+                ),
               )
             else
               action('Làm mới', Icons.refresh_rounded, _refresh),
@@ -659,6 +703,9 @@ class _AioHomeState extends State<AioHome> {
     final matches = _tools.where(
       (tool) => searchText(switch (tool) {
         _Tool.clock => 'Đồng hồ báo thức',
+        _Tool.water => 'Uống nước nhắc uống nước nước uống',
+        _Tool.notes => 'Ghi chú note sổ tay',
+        _Tool.tasks => 'Việc cần làm checklist công việc',
         _Tool.weather => 'Thời tiết dự báo nhiệt độ',
         _Tool.music => 'Nhạc và video YouTube MP3 MP4',
         _ => tool.label,
@@ -716,7 +763,8 @@ class _AioHomeState extends State<AioHome> {
 }
 
 class _SocialNotices extends StatefulWidget {
-  const _SocialNotices(this.account);
+  const _SocialNotices(this.account, this.reminders);
+  final WaterReminders reminders;
   final TiLySession account;
   @override
   State<_SocialNotices> createState() => _SocialNoticesState();
@@ -768,8 +816,16 @@ class _SocialNoticesState extends State<_SocialNotices> {
                     context,
                     MaterialPageRoute(
                       builder: (_) => c['accepted']
-                          ? CircleSpace(widget.account, c, inbox: true)
-                          : Connections(widget.account),
+                          ? CircleSpace(
+                              widget.account,
+                              c,
+                              inbox: true,
+                              reminders: widget.reminders,
+                            )
+                          : Connections(
+                              widget.account,
+                              reminders: widget.reminders,
+                            ),
                     ),
                   );
                   if (mounted) refresh();

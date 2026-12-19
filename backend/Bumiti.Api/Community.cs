@@ -6,6 +6,12 @@ internal record Sharing(bool Expenses, bool Notes, bool All);
 
 internal static class Community
 {
+    // A different browser tab may have switched the shared login cookie.
+    // This header can only reject a session, never grant access to another user.
+    internal static bool SessionMatches(HttpRequest request, Account user) =>
+        !request.Headers.TryGetValue("X-Aio-User", out var expected) ||
+        (Guid.TryParse(expected, out var id) && id == user.Id);
+
     public static async Task Initialize(NpgsqlDataSource db)
     {
         await using var init = db.CreateCommand("""
@@ -35,17 +41,19 @@ internal static class Community
             """);
         await init.ExecuteNonQueryAsync();
         await CircleSpace.Init(db);
+        await Daily.Init(db);
     }
 
     public static void Map(WebApplication app, AccountStore accounts, NpgsqlDataSource db, ExpenseDatabase ledger)
     {
         accounts.MapMail(app);
+        Daily.Map(app, accounts, db);
         var group = app.MapGroup("/api/account/circles");
         group.AddEndpointFilter(async (c, next) =>
         {
             var http = c.HttpContext;
             var me = await accounts.Authenticate(Token(http.Request), http.RequestAborted);
-            if (me is null) return Results.Unauthorized();
+            if (me is null || !SessionMatches(http.Request,me)) return Results.Unauthorized();
             if (me.IsGuest) return Results.StatusCode(403);
             http.Items[typeof(Account)] = me;
             return await next(c);

@@ -64,7 +64,8 @@ class LocalAlarms {
     if (times.values.contains(time)) {
       throw const FormatException('Giờ này đã có báo thức.');
     }
-    final id = Random.secure().nextInt(0x7ffffffe) + 1;
+    // The last 256 IDs are reserved for recurring hydration reminders.
+    final id = Random.secure().nextInt(0x7ffffeff) + 1;
     if (native) {
       await init();
       final android = plugin

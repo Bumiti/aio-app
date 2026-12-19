@@ -8,9 +8,18 @@ import 'aio_ui.dart';
 import 'expense.dart';
 import 'tily_account.dart';
 import 'trip_split.dart';
+import 'daily_page.dart';
+import 'water_reminders.dart';
 
 class CircleSpace extends StatefulWidget {
-  const CircleSpace(this.session, this.circle, {super.key, this.inbox = false});
+  const CircleSpace(
+    this.session,
+    this.circle, {
+    super.key,
+    this.inbox = false,
+    this.reminders,
+  });
+  final WaterReminders? reminders;
   final bool inbox;
   final TiLySession session;
   final Map circle;
@@ -567,6 +576,34 @@ class _CircleSpaceState extends State<CircleSpace> {
               ),
             ],
           ),
+        ),
+      ),
+      const AioSection('Mỗi ngày bên nhau'),
+      Card(
+        child: Column(
+          children: [
+            for (final kind in DailyKind.values)
+              ListTile(
+                leading: AioIcon(kind.icon),
+                title: Text(kind.title),
+                subtitle: Text(kind.hint),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => DailyPage(
+                        widget.session,
+                        kind,
+                        circle: widget.circle,
+                        reminders: widget.reminders,
+                      ),
+                    ),
+                  );
+                  if (mounted) await refresh();
+                },
+              ),
+          ],
         ),
       ),
       const AioSection('Kế hoạch của hai đứa'),

@@ -78,7 +78,13 @@ class TiLySession {
 }
 
 class TiLyAccountClient {
-  const TiLyAccountClient({this.url, this.token, this.onExpired});
+  const TiLyAccountClient({
+    this.url,
+    this.token,
+    this.onExpired,
+    this.expectedUser,
+  });
+  final String? expectedUser;
 
   factory TiLyAccountClient.fromStorage(String stored) {
     final data = jsonDecode(stored) as Map<String, dynamic>;
@@ -107,6 +113,10 @@ class TiLyAccountClient {
         web ? Uri.base.resolve(endpoint) : Uri.parse('$url$endpoint'),
       )..followRedirects = false;
       if (web) request.headers['X-Bumiti-Web'] = '1';
+      if (expectedUser != null &&
+          (path.startsWith('daily/') || path.startsWith('circles'))) {
+        request.headers['X-Aio-User'] = expectedUser!;
+      }
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       if (body != null) {
         request.headers['Content-Type'] = 'application/json';
@@ -134,6 +144,23 @@ class TiLyAccountClient {
 
   Future<List<dynamic>> circles() async =>
       (await _send('GET', 'circles')) as List;
+
+  Future<Map<String, dynamic>> daily(
+    String path, {
+    String? circle,
+    String method = 'GET',
+    Map<String, dynamic>? body,
+  }) async {
+    final uri = Uri.parse('daily/$path');
+    final endpoint = circle == null
+        ? uri
+        : uri.replace(
+            queryParameters: {...uri.queryParameters, 'circle': circle},
+          );
+    final result = await _send(method, endpoint.toString(), body);
+    return result == null ? {} : result as Map<String, dynamic>;
+  }
+
   Future<void> invite(Map<String, dynamic> data, [String? id]) async {
     await _send('POST', id == null ? 'circles' : 'circles?circle=$id', data);
   }

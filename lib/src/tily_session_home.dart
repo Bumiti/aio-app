@@ -7,6 +7,7 @@ import 'app_preferences.dart';
 import 'cloud_expense_store.dart';
 import 'tily_account.dart';
 import 'tily_sign_in.dart';
+import 'water_reminders.dart';
 
 class TiLySessionHome extends StatefulWidget {
   const TiLySessionHome({super.key, required this.preferences});
@@ -66,6 +67,7 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
     final client = TiLyAccountClient(
       url: session.client.url,
       token: session.client.token,
+      expectedUser: session.user.id,
       onExpired: _expire,
     );
     final store = kIsWeb
@@ -99,6 +101,15 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
       }
       await widget.preferences.forget();
       if (!mounted) return;
+      final user = _session?.user.id;
+      if (user != null) {
+        try {
+          await WaterReminders.clear(user);
+        } catch (_) {
+          /* Logout must still finish without notification permission. */
+        }
+      }
+      if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
       setState(() {
         _session = null;
@@ -126,7 +137,13 @@ class _TiLySessionHomeState extends State<TiLySessionHome>
     _checking = true;
     try {
       final user = await session.client.me();
-      if (identical(_session, session)) _updateUser(user);
+      if (identical(_session, session)) {
+        if (user.id != session.user.id) {
+          _expire();
+        } else {
+          _updateUser(user);
+        }
+      }
     } catch (_) {
       // The client handles expired sessions. A temporary outage can be retried.
     } finally {

@@ -17,6 +17,8 @@ import 'package:bumiti_expenses/src/tily_admin.dart';
 import 'package:bumiti_expenses/src/connections.dart';
 import 'package:bumiti_expenses/src/email_access.dart';
 import 'package:bumiti_expenses/src/day_tools.dart';
+import 'package:bumiti_expenses/src/daily_page.dart';
+import 'package:bumiti_expenses/src/water_reminders.dart';
 import 'package:bumiti_expenses/src/activity_view.dart';
 import 'package:bumiti_expenses/src/tily_file_store.dart';
 import 'package:bumiti_expenses/src/tily_files_native.dart';
@@ -52,6 +54,49 @@ class _EmptyFiles extends TiLyFileStore {
 
 class _Catalogue extends TiLyAccountClient {
   const _Catalogue();
+  @override
+  Future<Map<String, dynamic>> daily(
+    String path, {
+    String? circle,
+    String method = 'GET',
+    Map<String, dynamic>? body,
+  }) async {
+    final today = dateKey(DateTime.now());
+    if (path == 'water') {
+      return {
+        'today': today,
+        'goal': 1800,
+        'sharing': true,
+        'glasses': [
+          for (var i = 0; i < 3; i++)
+            {'ml': 250, 'time': '${today}T0${4 - i}:15:00Z', 'id': '$i'},
+        ],
+        'history': [
+          {'day': today, 'ml': 750},
+        ],
+        if (circle != null)
+          'partner': {'name': 'An', 'total': 980, 'goal': 2000, 'id': 'other'},
+      };
+    }
+    return {
+      'cards': [
+        for (final entry in [
+          'Mua hoa tặng mẹ',
+          'Cùng đi dạo sau bữa tối',
+          'Quán bánh mới ở góc phố mở cửa từ 8 giờ. Cuối tuần mình ghé thử nhé!',
+        ])
+          {
+            'text': entry,
+            'day': entry.startsWith('Quán') ? null : today,
+            'mine': entry.startsWith('Mua'),
+            'author': 'An',
+            'done': entry.startsWith('Mua'),
+            'changed': today,
+          },
+      ],
+    };
+  }
+
   @override
   Future<Map<String, dynamic>> youtubePreview(String id) async => {
     'title': 'Bài thử',
@@ -505,17 +550,56 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await show('friend-qr', const FriendQr('Minh'));
+      final reminders = WaterReminders(_account.user.id, () {});
       await show(
         'couple',
-        const CircleSpace(_account, {
+        CircleSpace(_account, const {
           'id': 'pair',
           'kind': 'couple',
           'name': 'Minh và An',
-        }),
+        }, reminders: reminders),
       );
+      await tester.scrollUntilVisible(
+        find.text('Uống nước'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Uống nước'));
+      await capture('pair-water');
+      await tester.scrollUntilVisible(
+        find.text('Chia sẻ với An'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Chia sẻ với An'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Tab, 'Thư tay'));
       await tester.pumpAndSettle();
       await capture('letters');
+      await show(
+        'water',
+        DailyPage(_account, DailyKind.water, reminders: reminders),
+      );
+      expect(find.text('750 ml'), findsWidgets);
+      await tester.ensureVisible(find.text('Nhắc uống nước'));
+      await tester.tap(find.text('Nhắc uống nước'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch));
+      await capture('water-settings');
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+      reminders.dispose();
+      for (final kind in [DailyKind.notes, DailyKind.tasks]) {
+        await show(
+          kind.name,
+          DailyPage(
+            _account,
+            kind,
+            circle: const {'id': 'pair', 'name': 'Minh và An'},
+          ),
+        );
+      }
       await show(
         'trips',
         const CircleSpace(_account, {

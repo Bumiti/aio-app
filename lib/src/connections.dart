@@ -5,6 +5,7 @@ import 'expense.dart';
 import 'friend_qr.dart';
 import 'circle_space.dart';
 import 'tily_account.dart';
+import 'water_reminders.dart';
 
 class Connections extends StatefulWidget {
   const Connections(
@@ -12,8 +13,10 @@ class Connections extends StatefulWidget {
     super.key,
     this.inviting = false,
     this.recipient,
+    this.reminders,
   });
   final bool inviting;
+  final WaterReminders? reminders;
   final String? recipient;
   final TiLySession session;
   @override
@@ -143,14 +146,21 @@ class _ConnectionsState extends State<Connections> {
     }
   }
 
-  Future<void> remove(String id, String action, [String? member]) async {
+  Future<void> remove(
+    String id,
+    String action, {
+    String? member,
+    required bool group,
+  }) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
         title: Text('$action?'),
-        content: const Text(
-          'Quyền xem dữ liệu qua liên kết này sẽ kết thúc. Sổ riêng vẫn được giữ lại. Thư của thành viên rời liên kết sẽ bị xóa. Giải tán sẽ xóa cả kế hoạch và chuyến đi.',
+        content: Text(
+          group
+              ? 'Quyền xem dữ liệu qua liên kết này sẽ kết thúc. Sổ riêng vẫn được giữ lại. Thư của thành viên rời liên kết sẽ bị xóa. Giải tán sẽ xóa cả kế hoạch và chuyến đi.'
+              : 'Cả hai sẽ mất ghi chú chung, việc cần làm, lịch hẹn và thư trong liên kết này. Chia sẻ nước sẽ dừng. Sổ riêng và nhật ký uống nước của mỗi người vẫn được giữ.',
         ),
         actions: [
           TextButton(
@@ -217,8 +227,12 @@ class _ConnectionsState extends State<Connections> {
                     await Navigator.push<void>(
                       context,
                       MaterialPageRoute(
-                        builder: (_) =>
-                            CircleSpace(widget.session, c, inbox: true),
+                        builder: (_) => CircleSpace(
+                          widget.session,
+                          c,
+                          inbox: true,
+                          reminders: widget.reminders,
+                        ),
                       ),
                     );
                     if (mounted) refresh();
@@ -232,7 +246,11 @@ class _ConnectionsState extends State<Connections> {
                   await Navigator.push<void>(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => CircleSpace(widget.session, c),
+                      builder: (_) => CircleSpace(
+                        widget.session,
+                        c,
+                        reminders: widget.reminders,
+                      ),
                     ),
                   );
                   if (mounted) refresh();
@@ -256,8 +274,12 @@ class _ConnectionsState extends State<Connections> {
                   trailing: owner && m['id'] != widget.session.user.id
                       ? IconButton(
                           tooltip: 'Xóa thành viên',
-                          onPressed: () =>
-                              remove(id, 'Xóa ${m["name"]}', m['id']),
+                          onPressed: () => remove(
+                            id,
+                            'Xóa ${m["name"]}',
+                            member: m['id'],
+                            group: group,
+                          ),
                           icon: const Icon(Icons.person_remove_outlined),
                         )
                       : null,
@@ -312,6 +334,7 @@ class _ConnectionsState extends State<Connections> {
                     onPressed: () => remove(
                       id,
                       owner ? 'Giải tán liên kết' : 'Rời liên kết',
+                      group: group,
                     ),
                     child: Text(owner ? 'Giải tán' : 'Rời liên kết'),
                   ),
