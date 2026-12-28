@@ -475,7 +475,7 @@ class _TiLyMusicState extends State<TiLyMusic> {
               );
           await _saveMedia(
             track,
-            (id) => storeMp3(widget.session.user.id, id, bytes),
+            (id) => storeImportedMedia(widget.session.user.id, id, bytes),
             video: video,
           );
           _message('Đã lưu tệp vào thư viện.');

@@ -29,11 +29,31 @@ Future<String> localMusicPath(String userId, String fileId) async {
   );
 }
 
-Future<void> storeMp3(
+Future<void> storeMp3(String userId, String id, Stream<List<int>> chunks) =>
+    _storeMedia(
+      userId,
+      id,
+      chunks,
+      maxBytes: (id.endsWith('.mp4') ? 3 : 1) * _maxMp3Bytes,
+    );
+
+Future<void> storeImportedMedia(
   String userId,
   String id,
   Stream<List<int>> chunks,
-) async {
+) => _storeMedia(
+  userId,
+  id,
+  chunks,
+  maxBytes: id.endsWith('.mp4') ? 3 * _maxMp3Bytes : null,
+);
+
+Future<void> _storeMedia(
+  String userId,
+  String id,
+  Stream<List<int>> chunks, {
+  required int? maxBytes,
+}) async {
   final video = id.endsWith('.mp4');
   final file = File(await localMusicPath(userId, id));
   await file.parent.create(recursive: true);
@@ -45,8 +65,10 @@ Future<void> storeMp3(
     try {
       await for (final chunk in chunks.timeout(const Duration(seconds: 25))) {
         bytes += chunk.length;
-        if (bytes > (video ? 3 : 1) * _maxMp3Bytes) {
-          throw const FormatException('Giới hạn MP3 50 MB và MP4 150 MB.');
+        if (maxBytes != null && bytes > maxBytes) {
+          throw FormatException(
+            video ? 'Giới hạn MP4 150 MB.' : 'Giới hạn tải MP3 50 MB.',
+          );
         }
         header.addAll(chunk.take((video ? 12 : 3) - header.length));
         await output.writeFrom(chunk);
