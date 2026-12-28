@@ -2,7 +2,7 @@
 
 App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch tuần và tháng, liên kết người yêu hoặc nhóm bạn, đồng hồ và thời tiết. Mỗi người tự chọn khoản muốn chia sẻ.
 
-[Tải APK Android 2.1.1](https://github.com/Bumiti/aio-app/releases/download/v2.1.1/All-in-one-Android-2.1.1.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md) · [Backlog trước khi mở công khai](BACKLOG.md)
+[Tải APK Android 2.1.2](https://github.com/Bumiti/aio-app/releases/download/v2.1.2/All-in-one-Android-2.1.2.apk) · [Mở bản web trên iPhone](https://aio-app-ix00.onrender.com/) · [Quy ước giao diện và kiểm thử](docs/design-system.md) · [Backlog trước khi mở công khai](BACKLOG.md)
 
 - Khi thêm khoản chi, nhập **25** để lưu **25.000 ₫**, hoặc **25,5** để lưu **25.500 ₫**. App lưu số tiền theo đồng Việt Nam. Cờ **Chi chung** đánh dấu khoản chung và tổng tháng vẫn tính cả khoản.
 - Ngày mặc định là hôm nay. Thứ và tháng được tính tự động từ ngày.
@@ -10,6 +10,10 @@ App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch t
 - Trong **Cài đặt**, bật hoặc tắt giao diện tối và đổi màu chủ đạo. Mở **Danh mục** trên Home để quản lý nhãn, biểu tượng và màu.
 - Bản Android/iOS có kho mật khẩu trên thiết bị, tải MP3 từ URL trực tiếp, nhập MP3 và phát tệp đã lưu. Video YouTube được hỗ trợ có thể tải dưới dạng MP3 hoặc MP4 qua máy chủ. Bản web gửi tệp tới mục Tải về của trình duyệt.
 - Xem [khởi tạo tài khoản và quản trị All in one](TAI-KHOAN.md) và [cấu hình backend](CAU-HINH-DB.md).
+
+## Bản 2.1.2
+
+Sửa lỗi app văng sau khi chọn tệp MP3 lớn trên Android. App đọc từng phần 256 KB và lưu vào thư viện riêng của tài khoản. Khi đọc lỗi hoặc vượt giới hạn MP3 50 MB, MP4 150 MB, app hủy bản lưu dở và báo lỗi. Bản hotfix này không sửa lỗi 403 khi tải từ YouTube.
 
 ## Bản 2.1.1
 
@@ -26,7 +30,7 @@ App Flutter quản lý chi tiêu cá nhân. Home có nút nhập nhanh, lịch t
 - Chạm **Thêm liên kết** cạnh chuông để quét QR, xem mã cá nhân, mời bằng tên hoặc quản lý liên kết. Vào **Cá nhân** để mở **Cài đặt** hoặc **Đăng xuất**.
 - App tự chọn máy chủ khi đăng nhập. Trên điện thoại, chỉ Admin có thể đổi địa chỉ tại **Giám sát → ⋮ → Quản trị tài khoản → Cài đặt máy chủ**.
 
-## Sử dụng bản 2.1.1
+## Sử dụng bản 2.1.2
 
 - Mở **Uống nước**, **Ghi chú** hoặc **Việc cần làm** từ **Tìm kiếm** để dùng riêng. Vào **Liên kết → Đôi mình → Mỗi ngày bên nhau** để dùng với người yêu.
 - Trong **Uống nước**, chọn giờ nhắc và mục tiêu. Chỉ bật chia sẻ cho người bạn muốn cho xem tổng hôm nay và mục tiêu. Xem [hướng dẫn chi tiết](docs/couple-trips.md).

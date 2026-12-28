@@ -15,11 +15,13 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val folders by lazy { AioPhoneFolders(this) }
+    private val mediaPicker by lazy { AioMediaPicker(this) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         TiLyUpdateInstaller(this).register(flutterEngine.dartExecutor.binaryMessenger)
         folders.register(flutterEngine.dartExecutor.binaryMessenger)
+        mediaPicker.register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "aio/usage")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -80,12 +82,14 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (!folders.onActivityResult(requestCode, resultCode, data)) {
+        if (!mediaPicker.onActivityResult(requestCode, resultCode, data) &&
+            !folders.onActivityResult(requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data)
         }
     }
 
     override fun onDestroy() {
+        mediaPicker.close()
         folders.close()
         super.onDestroy()
     }

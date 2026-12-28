@@ -4,7 +4,6 @@ import 'package:video_player/video_player.dart';
 
 import 'dart:convert';
 
-import 'package:file_selector/file_selector.dart' as picker;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
@@ -14,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import 'aio_media_picker.dart';
 import 'aio_phone_folders.dart';
 import 'aio_ui.dart';
 import 'tily_account.dart';
@@ -461,34 +461,34 @@ class _TiLyMusicState extends State<TiLyMusic> {
 
   Future<void> _import([MusicTrack? existing]) async {
     await _perform(() async {
-      final file = await picker.openFile(
-        acceptedTypeGroups: const [
-          picker.XTypeGroup(
-            label: 'MP3 / MP4',
-            extensions: ['mp3', 'mp4'],
-            uniformTypeIdentifiers: ['public.mp3', 'public.mpeg-4'],
-          ),
-        ],
-      );
-      if (file == null || !mounted) return;
-      final track =
-          existing ??
-          MusicTrack(
-            const Uuid().v4(),
-            file.name.replaceFirst(
-              RegExp(r'\.(mp3|mp4)$', caseSensitive: false),
-              '',
-            ),
-            null,
-            null,
-            albumIds: {?_album},
+      try {
+        await withPickedMedia((name, video, bytes) async {
+          if (!mounted) return;
+          final track =
+              existing ??
+              MusicTrack(
+                const Uuid().v4(),
+                _fileName(name, video ? 'Video MP4' : 'Bài hát MP3'),
+                null,
+                null,
+                albumIds: {?_album},
+              );
+          await _saveMedia(
+            track,
+            (id) => storeMp3(widget.session.user.id, id, bytes),
+            video: video,
           );
-      await _saveMedia(
-        track,
-        (id) => storeMp3(widget.session.user.id, id, file.openRead()),
-        video: file.name.toLowerCase().endsWith('.mp4'),
-      );
-      _message('Đã lưu tệp vào thư viện.');
+          _message('Đã lưu tệp vào thư viện.');
+        });
+      } on PlatformException catch (error) {
+        _message(
+          error.code == 'open' || error.code == 'read' || error.code == 'picker'
+              ? error.message ?? 'Không đọc được tệp.'
+              : 'Không thể nhập tệp. Kiểm tra dung lượng trống rồi thử lại.',
+        );
+      } on TimeoutException {
+        _message('Đọc tệp quá lâu. Hãy lưu tệp vào máy rồi chọn lại.');
+      }
     });
   }
 
